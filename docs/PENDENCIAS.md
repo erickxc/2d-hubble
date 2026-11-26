@@ -85,7 +85,8 @@ O usuário `2d.equipe` não tem escrita nos hosts; isto é com o Admin do Zabbix
   passa em silêncio (ex.: o `pregao-watcher` não tem página; se parar, nada avisa). Um gatilho por container, no host
   `vps-187`, gravidade Alta:
   `last(/vps-187/docker.container_info.state.running["/<container>"])=0 or nodata(/vps-187/docker.container_info.state.running["/<container>"],10m)=1`
-  (`painel-*.ps1 -Aplicar` com um token de escrita nos hosts cria os do Pregão sozinho; os demais, pela tela.)
+  (Nenhum `painel-*.ps1` cria gatilhos, nem com `-Aplicar`: todos são criados pela tela ou pela API, por quem tem
+  escrita nos hosts.)
 - **Coletor parado:** um por produto, gravidade Média, com 3x a frequência do cron: `nodata(/vps-187/app.log.rodada["lens"],6m)=1`; apura e pregao 15m; baixar-xml 45m; hub, alcance, harmonizacao e opti-web 90m.
 - **Memória:** `apura-worker` chegou a 10,4 GB e `opti-web` a 9,7 GB, numa VPS de 31 GB. Sugestão, gravidade Média:
   `last(/vps-187/docker.container_stats.memory.usage_total["/apura-worker"])>8G` (e o mesmo para `opti-web`).

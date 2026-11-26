@@ -242,7 +242,8 @@ def processar(linhas, agora_ms: int):
 
 
 def estado_inicial(pasta: str):
-    """Na troca do coletor antigo: começa de onde o coletor-logs-docker.py parou (ultimo.txt, em ms), sem reenviar."""
+    """Na troca do coletor antigo: começa de onde o coletor-logs-docker.py parou (ultimo.txt, em ms), sem reenviar.
+    O antigo já tratou tudo até o fim daquele milissegundo (comparava em ms), por isso o carimbo termina em 999999 ns."""
     import os
     arq = os.path.join(pasta, "ultimo.txt")
     try:
@@ -250,4 +251,4 @@ def estado_inicial(pasta: str):
     except (OSError, ValueError):
         return None
     d = dt.datetime.fromtimestamp(ms / 1000, dt.timezone.utc)
-    return d.strftime("%Y-%m-%dT%H:%M:%S.") + f"{(ms % 1000) * 1000000:09d}Z"
+    return d.strftime("%Y-%m-%dT%H:%M:%S.") + f"{(ms % 1000) * 1000000 + 999999:09d}Z"

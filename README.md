@@ -47,7 +47,9 @@ A configuração fica em `PRODUTOS`, no topo do `coletor.py`. Produto novo = uma
 **O motor garante** (testado de ponta a ponta com Docker e um Zabbix simulado):
 - nada perdido nem repetido entre rodadas: estado gravado de forma atômica; o que o Zabbix recusa (item recém-criado
   leva alguns segundos para aceitar valores) ou o que não chega (rede) vai para a fila de pendentes e é reenviado uma
-  só vez na rodada seguinte, por até 1 h;
+  só vez na rodada seguinte, por até 1 h (contada pelo horário da linha). Limites: cada rodada lê no máximo as 5000
+  linhas mais recentes de cada container (acima disso as mais antigas ficam de fora), e se a rede cair depois de o
+  Zabbix gravar um lote, esse lote volta na rodada seguinte e pode aparecer duas vezes;
 - stdout e stderr em ordem de tempo; duas linhas no mesmo nanossegundo não se sobrescrevem no Zabbix;
 - um container com problema não para os outros; com o Zabbix fora do ar a rodada não lê nada, e a seguinte recupera
   até 6 h para trás;

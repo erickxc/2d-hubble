@@ -12,9 +12,11 @@ um produto com problema não afeta os outros. O que cada um faz com as linhas no
     por cliente, como o antigo coletor-logs-docker.py.
 
 Garantias do motor:
-  - Nada é perdido nem repetido: o estado (horário da última linha lida, por container) é gravado de forma atômica;
-    valores que o Zabbix recusa (ex.: item recém-criado, que ele leva alguns segundos para aceitar) ou que não chegam
-    (rede) vão para a fila de pendentes e são reenviados na rodada seguinte, por até 1 h.
+  - Entre rodadas nada se perde nem se repete: o estado (horário da última linha lida, por container) é gravado de forma
+    atômica; valores que o Zabbix recusa (ex.: item recém-criado, que ele leva alguns segundos para aceitar) ou que não
+    chegam (rede) vão para a fila de pendentes e são reenviados na rodada seguinte, por até 1 h (contada pelo horário
+    da linha). Limites: acima de LIDAS linhas novas por container numa rodada, as mais antigas ficam de fora; se a rede
+    cair depois de o Zabbix gravar um lote, esse lote é reenviado e pode aparecer duas vezes.
   - Zabbix fora do ar: a rodada não lê nada e sai com código 2; a seguinte recupera até 6 h para trás.
   - Só uma rodada por produto de cada vez (trava em arquivo).
   - Memória limitada: no máximo LIDAS linhas lidas por container e rodada.
@@ -122,7 +124,7 @@ def zabbix(metodo, params):
 
 def enviar(valores, push=None):
     """history.push em lotes de 200. -> (enviados, pendentes, primeiro erro). Recusados (o Zabbix marca cada valor com
-    'error') e os de um lote que falhou por rede ficam pendentes; nenhum é enviado duas vezes."""
+    'error') e os de um lote que falhou por rede ficam pendentes; o que o Zabbix confirmou não é reenviado."""
     push = push or (lambda lote: zabbix('history.push', lote))
     enviados, pendentes, erro = 0, [], None
     for i in range(0, len(valores), 200):
@@ -181,8 +183,12 @@ def rodar(nome):
         fcntl.flock(trava, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         return 0   # rodada anterior deste produto ainda em andamento
-    with open(os.path.join(PASTA, 'zabbix-token.txt'), encoding='utf-8') as f:
-        TOKEN = f.read().strip()
+    try:
+        with open(os.path.join(PASTA, 'zabbix-token.txt'), encoding='utf-8') as f:
+            TOKEN = f.read().strip()
+    except OSError as e:   # sem token não há como falar com o Zabbix: mesmo caso do token recusado
+        print(f'{agora_txt()} {nome}: token do Zabbix não foi lido: {e}', file=sys.stderr)
+        return 2
     arq_estado = os.path.join(PASTA, f'estado-{nome}.json')
     arq_pend = os.path.join(PASTA, f'pendentes-{nome}.json')
     estado = ler_json(arq_estado, {})
@@ -337,6 +343,61 @@ def teste():
     bruto = json.loads(ev[('2d-lens', 'lens.logs.bruto')])
     assert bruto[0]['rota'] == '/api/:empresa/historia' and bruto[0]['msgs'] == [{'nivel': 'error', 'msg': 'falha ao ler cache'}], bruto
     assert lens.estado_inicial('/nao/existe') is None
+    # troca do coletor antigo: ele comparava em ms, então tudo até o fim do milissegundo do ultimo.txt já foi enviado
+    with tempfile.TemporaryDirectory() as d:
+        open(os.path.join(d, 'ultimo.txt'), 'w').write('1795521600123\n')
+        ini = lens.estado_inicial(d)
+        assert ini == '2026-11-24T12:00:00.123999999Z', ini
+        assert novas('2026-11-24T12:00:00.123456789Z mesma ms\n2026-11-24T12:00:00.124000000Z nova\n', '', ini)[0][3] == 'nova'
+    # APDEX (T por módulo): até T vale 1, até 4T vale 0,5, acima 0; status 500 vale 0; health fica fora
+    def notas(*ms):
+        ls = novas(''.join(f'2026-11-24T12:00:0{i}.000000000Z [metrica] {json.dumps(m)}\n' for i, m in enumerate(ms)), '', '')
+        return [v for h, k, v, _ in lens.processar(ls, 1795521700000)[0] if k == 'lens.nota']
+    r = '/api/:empresa/historia'   # Visão geral, T = 1 s
+    assert notas({'r': r, 's': 200, 'ms': 1000}, {'r': r, 's': 200, 'ms': 4000}, {'r': r, 's': 200, 'ms': 4001},
+                 {'r': r, 's': 500, 'ms': 10}, {'r': '/api/health', 's': 200, 'ms': 10}) == [1, 0.5, 0, 0]
+    b = '/api/:empresa/sugestoes'  # Busca, T = 0,3 s
+    assert notas({'r': b, 's': 200, 'ms': 300}, {'r': b, 's': 200, 'ms': 301}, {'r': b, 's': 200, 'ms': 1200},
+                 {'r': b, 's': 200, 'ms': 1201}) == [1, 0.5, 0.5, 0]
+    # carimbo em ms: o nanossegundo é truncado; sem fração ou com fração curta
+    assert lens.ms_do_carimbo('2026-11-24T12:00:00.123999999Z') == 1795521600123
+    assert lens.ms_do_carimbo('2026-11-24T12:00:00Z') == 1795521600000
+    assert lens.ms_do_carimbo('2026-11-24T12:00:00.5Z') == 1795521600500
+    # atraso em dias úteis (segunda a sábado): a esperada é ontem; na segunda, o sábado
+    import datetime as _dt
+    real = lens.dt
+    try:
+        for hoje, fim, atraso in [('2026-11-23', '2026-11-21', 0),   # segunda, dados até sábado: em dia
+                                  ('2026-11-23', '2026-11-20', 1),   # segunda, dados até sexta: falta o sábado
+                                  ('2026-11-22', '2026-11-21', 0),   # domingo, dados até sábado
+                                  ('2026-11-22', '2026-11-20', 1),   # domingo, dados até sexta
+                                  ('2026-11-24', '2026-11-21', 1),   # terça, dados até sábado: o domingo não conta
+                                  ('2026-11-25', '2026-11-23', 1)]:  # quarta, dados até segunda
+            class Dia(_dt.date):
+                @classmethod
+                def today(cls, _h=hoje):
+                    return _dt.date.fromisoformat(_h)
+            lens.dt = type('DT', (), {'date': Dia, 'timedelta': _dt.timedelta})
+            assert lens.atraso_dias_uteis(fim) == atraso, (hoje, fim, lens.atraso_dias_uteis(fim))
+    finally:
+        lens.dt = real
+    # desempate no último nanossegundo do segundo: passa para o segundo seguinte
+    assert horarios_unicos(novas('2026-11-24T12:00:00.999999999Z a\n', '2026-11-24T12:00:00.999999999Z b\n', '')) == \
+        [(1795521600, 999999999), (1795521601, 0)]
+    # sem o arquivo do token a rodada sai com 2 (Zabbix indisponível), sem erro solto
+    global PASTA
+    pasta_real, fcntl_real = PASTA, sys.modules.get('fcntl')
+    sys.modules['fcntl'] = type('F', (), {'LOCK_EX': 2, 'LOCK_NB': 4, 'flock': staticmethod(lambda *a: None)})
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            PASTA = d
+            assert rodar('hub') == 2
+    finally:
+        PASTA = pasta_real
+        if fcntl_real is None:
+            sys.modules.pop('fcntl', None)
+        else:
+            sys.modules['fcntl'] = fcntl_real
     print('ok')
 
 
