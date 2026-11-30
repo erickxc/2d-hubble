@@ -33,12 +33,15 @@ ZABBIX = os.environ.get('ZABBIX_URL', 'http://127.0.0.1:8080/api_jsonrpc.php')
 PASTA = os.environ.get('ESTADO', '/PRODUCAO/2d-lens-monitor')
 HOST = 'vps-187'
 ERROS = r'error|erro|exception|traceback|fatal|critical|panic|failed|falha'
+# Checagens de saúde (healthcheck do Docker, sondas do Zabbix): repetem a cada minuto e escondem o resto da tabela Logs
+SAUDE = r'"GET /api/(saude|health) HTTP|\[tempo\] GET /api/saude |" "Zabbix" "'
 
 # Por produto: containers, frequência (só documentação: quem manda é o cron), se grava as linhas (logs), FILTRO,
 # MAX_LINHAS por container e rodada, e a regra extra (módulo com processar/estado_inicial).
 PRODUTOS = {
     'lens':         {'containers': ['2d-lens'], 'cron': '*/2', 'logs': False, 'extra': 'lens'},
-    'apura':        {'containers': ['apura-backend', 'apura-frontend', 'apura-worker'], 'cron': '*/5', 'max': 500},
+    'apura':        {'containers': ['apura-backend', 'apura-frontend', 'apura-worker'], 'cron': '*/5', 'max': 500,
+                     'extra': 'apura', 'ignorar': SAUDE},
     'pregao':       {'containers': ['pregao-backend', 'pregao-frontend', 'pregao-watcher'], 'cron': '*/5', 'max': 500},
     'baixar-xml':   {'containers': ['baixar-xml', 'baixar-xml-automacao-pendentes', 'baixar-xml-automacao-solicitados'],
                      'cron': '*/15', 'max': 1000},
@@ -83,10 +86,13 @@ def novas(saida_out, saida_err, ultimo):
     return sorted(l for l in ler_linhas(saida_out, 'info') + ler_linhas(saida_err, 'error') if l[0] > ultimo)
 
 
-def para_enviar(linhas, filtro, maximo):
-    """Linhas que vão para app.log[...]: as que casam com o filtro, as `maximo` mais recentes. -> (linhas, descartadas)"""
+def para_enviar(linhas, filtro, maximo, ignorar=None):
+    """Linhas que vão para app.log[...]: as que casam com o filtro e não com `ignorar`, as `maximo` mais recentes.
+    -> (linhas, descartadas)"""
     if filtro:
         linhas = [l for l in linhas if filtro.search(l[3])]
+    if ignorar:
+        linhas = [l for l in linhas if not ignorar.search(l[3])]
     return linhas[-maximo:], max(0, len(linhas) - maximo)
 
 
@@ -195,6 +201,7 @@ def rodar(nome):
     extra = __import__(cfg['extra']) if cfg.get('extra') else None
     if extra:
         extra.zabbix = zabbix
+        extra.pasta = PASTA
     try:
         hostid = zabbix('host.get', {'filter': {'host': HOST}, 'output': ['hostid']}, )[0]['hostid']
         itens = {i['key_']: i['itemid'] for i in zabbix('item.get', {'hostids': hostid, 'search': {'key_': 'app.log'},
@@ -203,6 +210,7 @@ def rodar(nome):
         print(f'{agora_txt()} {nome}: Zabbix indisponível ({ZABBIX}): {e}', file=sys.stderr)
         return 2
     filtro = re.compile(cfg['filtro'], re.I) if cfg.get('filtro') else None
+    ignorar = re.compile(cfg['ignorar']) if cfg.get('ignorar') else None
     maximo = cfg.get('max', MAX_LINHAS)
     agora = datetime.now(timezone.utc)
     falhas, valores, resumo = 0, [], []
@@ -222,7 +230,7 @@ def rodar(nome):
             print(f'{agora_txt()} {nome}/{c}: {e}', file=sys.stderr)
             continue
         if cfg.get('logs', True) and lidas[c]:
-            linhas, descartadas = para_enviar(lidas[c], filtro, maximo)
+            linhas, descartadas = para_enviar(lidas[c], filtro, maximo, ignorar)
             if linhas:
                 try:
                     iid = item_de_log(hostid, f'app.log["{c}"]', f'Logs · {c}', itens)
@@ -248,10 +256,13 @@ def rodar(nome):
                 seq[iid] = seq.get(iid, 0) + 1
                 valores.append({'itemid': iid, 'value': str(v), 'clock': ms // 1000, 'ns': (ms % 1000) * 1000000 + seq[iid]})
             resumo.append(frase)
-        except Exception as e:   # a regra extra falhou: não avança os containers dela, a próxima rodada relê
+        except Exception as e:
             falhas += 1
             print(f'{agora_txt()} {nome}: regra do produto falhou: {e}', file=sys.stderr)
-            lidas = {}
+            # Só métricas (Lens): não avança, a próxima rodada relê. Com logs junto (Apura): os logs desta rodada já
+            # estão em `valores`; avança para não reenviá-los em dobro, e as métricas desta rodada ficam de fora.
+            if not cfg.get('logs', True):
+                lidas = {}
 
     # 2. Envia pendentes da rodada anterior (até 1 h) + os novos; o que não entrar vira pendente
     limite = int(time.time()) - VIDA_PENDENTE
@@ -381,6 +392,75 @@ def teste():
             assert lens.atraso_dias_uteis(fim) == atraso, (hoje, fim, lens.atraso_dias_uteis(fim))
     finally:
         lens.dt = real
+    # regra do Apura, com linhas reais dos logs (30/11/2026)
+    import apura
+    moz = '"https://apura.plataforma2d.com.br/" "Mozilla/5.0 (Windows NT 10.0)"'
+    reais = [
+        f'10.100.0.1 - - [30/Nov/2026:12:00:00 +0000] "GET /api/clientes/9/controladoria/caixa/lancamentos?ano=2026 HTTP/1.1" 200 812 {moz} "177.54.18.196"',
+        f'10.100.0.1 - - [30/Nov/2026:12:00:01 +0000] "GET /api/clientes/9/controladoria/caixa/lancamentos?ano=2026 HTTP/1.1" 200 812 {moz} "177.54.18.196"',
+        f'10.100.0.1 - - [30/Nov/2026:12:00:02 +0000] "GET /api/clientes/6/controladoria/achados?ano=2026 HTTP/1.1" 200 812 {moz} "200.1.2.3"',
+        f'10.100.0.1 - - [30/Nov/2026:12:00:03 +0000] "GET /api/clientes/6/controladoria/caixa?ano=2026 HTTP/1.1" 500 12 {moz} "200.1.2.3"',
+        '10.100.0.1 - - [30/Nov/2026:12:00:04 +0000] "GET /api/clientes/6/controladoria/caixa HTTP/1.1" 200 864 "-" "Zabbix" "172.16.7.4"',
+        '[tempo] GET /api/clientes/9/controladoria/caixa/lancamentos?ano,linha,mes 200 total_ms=505 sessao_ms=1 rota_ms=504 cliente_id=9',
+        '[tempo] GET /api/clientes/6/controladoria/achados?agrupar,ano,pagina,por_pagina,status,tipo 200 total_ms=3492 sessao_ms=2 rota_ms=3490 cliente_id=6',
+        '[tempo] GET /api/clientes/6/controladoria/caixa?ano,mes 500 total_ms=120 sessao_ms=0 rota_ms=120 cliente_id=6',
+        '[tempo] GET /api/admin/implantacao 200 total_ms=8194 sessao_ms=2 rota_ms=8192 cliente_id=-',
+        '[tempo] GET /api/saude 200 total_ms=214 sessao_ms=0 rota_ms=214 cliente_id=-',
+        '[tempo] POST /api/auth/login 200 total_ms=532 sessao_ms=0 rota_ms=532 cliente_id=-',
+        'grupo lupi, ano 2026: baixado em 193.3s',
+        'grupo lupi ano 2026: 724 objeto(s), 724 cache, 0 download(s), 1092214 linhas publicadas; leitura_indice=1.2s',
+        "renovação de lease falhou em lupi/2026: OperationalError('database is locked')",
+        '[precalculo] MULTIMARCAS/2026 empresa 3: Can only string multiply by an integer.',
+        '[precalculo] dado mudou durante a passada; recomeçando pelo ano corrente',
+        '[controladoria-erp] grupo AUTOSUL: ERP lido em 3.7s — 38568 linha(s), 885 nas contas sem XML',
+        '[controladoria-erp] grupo CATIVO: fonte do ERP não encontrada (dw2d/bi/Cativo_CONTROLADORIA.parquet); segue só com XML',
+        '[controladoria-erp] grupo APRES: arquivo do ERP antigo (DATA_ATT 2026-10-26, mais de 7 dias)',
+        'grupo IBAD, ano 2015: atual em 6.1s',
+        'INFO:     127.0.0.1:44038 - "GET /api/saude HTTP/1.1" 200 OK',
+    ]
+    ls = novas(''.join(f'2026-11-30T12:00:{i:02d}.000000000Z {r}\n' for i, r in enumerate(reais)), '', '')
+    with tempfile.TemporaryDirectory() as d:
+        apura.pasta = d
+        eventos, frase = apura.processar(ls, 1796040000000)
+        ev = {}
+        for h, k, v, _ in eventos:
+            ev.setdefault((h, k), []).append(v)
+        # contagem pelo site (completo); as lentas do backend trocam notas 1 da mesma tela e cliente
+        assert ev[('apura-cliente-9', 'apura.nota')] == [1, 1] and ev[('apura-cliente-9', 'apura.visita')] == [1], ev
+        assert ev[('apura-cliente-9', 'apura.tela.tempo["Lançamentos"]')] == [0.505]
+        assert ev[('apura-cliente-6', 'apura.nota')] == [0.5, 0] and ev[('apura-cliente-6', 'apura.lenta')] == [100, 0]
+        assert ev[('apura-cliente-6', 'apura.erro')] == [0, 100] and ev[('apura-cliente-6', 'apura.tela.nota["Achados"]')] == [0.5]
+        assert ev[('apura-todos', 'apura.nota')] == [1, 1, 0.5, 0] and ev[('apura-todos', 'apura.visita')] == [1, 1]
+        assert ev[('apura-todos', 'apura.login')] == [1] and not any(h == 'apura-equipe' for h, _ in ev)   # admin e saúde ficam de fora
+        assert frase == '16 medidas do Apura', frase
+        # mesma pessoa no mesmo cliente em menos de 30 min: não é visita nova (lembrado entre rodadas)
+        de_novo = novas(f'2026-11-30T12:20:00.000000000Z {reais[0]}\n', '', '')
+        assert not [e for e in apura.processar(de_novo, 0)[0] if e[1] == 'apura.visita']
+        depois = novas(f'2026-11-30T13:00:00.000000000Z {reais[0]}\n', '', '')
+        assert len([e for e in apura.processar(depois, 0)[0] if e[1] == 'apura.visita']) == 2   # cliente + todos
+    assert ev[('apura-grupo-lupi', 'apura.worker.baixa')] == [193.3] and ev[('apura-grupo-lupi', 'apura.worker.linhas')] == [1092214]
+    assert ev[('apura-grupo-lupi', 'apura.worker.falha')] == [1] and ev[('apura-grupo-MULTIMARCAS', 'apura.worker.falha')] == [1]
+    assert ev[('apura-grupo-AUTOSUL', 'apura.erp.tempo')] == [3.7] and ev[('apura-grupo-AUTOSUL', 'apura.erp.sem_xml')] == [885]
+    assert ev[('apura-grupo-AUTOSUL', 'apura.erp.sem_fonte')] == [0] and ev[('apura-grupo-CATIVO', 'apura.erp.sem_fonte')] == [1]
+    assert ev[('apura-grupo-APRES', 'apura.erp.dias')] == [35] and ev[('apura-grupo-AUTOSUL', 'apura.erp.dias')] == [0]
+    assert ev[('apura-grupo-IBAD', 'apura.worker.confere')] == [6.1]
+    assert all(apura.espec_de(k) for _, k in ev), [k for _, k in ev if not apura.espec_de(k)]
+    assert apura.nome_visivel('apura-cliente-9') == 'Apura · Cliente 9' and apura.nome_visivel('apura-grupo-lupi') == 'Apura · lupi'
+    apura.NOMES['9'] = 'MANIACAR'
+    assert apura.nome_visivel('apura-cliente-9') == 'Apura · MANIACAR'
+    apura.NOMES.clear()
+    # o nome do cliente vem da própria linha de tempo (formato novo de 30/11/2026)
+    with tempfile.TemporaryDirectory() as d:
+        apura.pasta = d
+        novo = '[tempo] GET /api/clientes/3/controladoria/caixa?ano,lojas,mes 200 total_ms=225 sessao_ms=74 rota_ms=150 cliente_id=3 grupo=golfinho cliente="Golfinho" usuario="Golfinho - Raptor"'
+        ev3 = apura.processar(novas(f'2026-11-30T19:27:15.000000000Z {novo}\n', '', ''), 0)[0]
+        assert apura.nome_visivel('apura-cliente-3') == 'Apura · Golfinho' and ('apura-cliente-3', 'apura.tempo', 0.225) in [e[:3] for e in ev3]
+    apura.NOMES.clear()
+    # linhas de saúde não vão para a tabela Logs; as outras vão
+    ign = re.compile(SAUDE)
+    assert [x[3] for x in para_enviar(ls, None, 100, ign)[0]] == [x[3] for x in ls if x[3] not in (reais[4], reais[9], reais[20])]
+    assert not ign.search('10.100.0.1 - - [30/Nov/2026:18:04:04 +0000] "GET / HTTP/1.1" 200 1964 "-" "Mozilla" "1.2.3.4"')
+    assert ign.search('10.100.0.1 - - [30/Nov/2026:18:04:04 +0000] "GET / HTTP/1.1" 200 1964 "-" "Zabbix" "172.16.7.4"')
     # desempate no último nanossegundo do segundo: passa para o segundo seguinte
     assert horarios_unicos(novas('2026-11-24T12:00:00.999999999Z a\n', '2026-11-24T12:00:00.999999999Z b\n', '')) == \
         [(1795521600, 999999999), (1795521601, 0)]

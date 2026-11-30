@@ -94,7 +94,7 @@ function Grafico($titulo, $series, $x, $y, $w, $h, $unidade = $null, $unidadeDir
   foreach ($s in $series) {
     $fs += @((f 1 "ds.$n.hosts.0" $s.host), (f 1 "ds.$n.items.0" $s.item), (f 1 "ds.$n.color" $s.cor),
       (f 0 "ds.$n.width" 2), (f 0 "ds.$n.fill" $(if ($s.empilhar) { 5 } else { 1 })), (f 0 "ds.$n.stacked" $(if ($s.empilhar) { 1 } else { 0 })),
-      (f 0 "ds.$n.aggregate_function" $(if ($s.agg) { $s.agg } else { 3 })), (f 1 "ds.$n.aggregate_interval" '1m'), (f 0 "ds.$n.aggregate_grouping" 1), (f 1 "ds.$n.data_set_label" $s.rotulo), (f 0 "ds.$n.axisy" $(if ($s.eixo) { 1 } else { 0 })))
+      (f 0 "ds.$n.aggregate_function" $(if ($s.agg) { $s.agg } else { 3 })), (f 1 "ds.$n.aggregate_interval" $(if ($s.intervalo) { $s.intervalo } else { '1m' })), (f 0 "ds.$n.aggregate_grouping" 1), (f 1 "ds.$n.data_set_label" $s.rotulo), (f 0 "ds.$n.axisy" $(if ($s.eixo) { 1 } else { 0 })))
     $n++
   }
   if ($unidade) { $fs += @((f 0 'lefty_units' 1), (f 1 'lefty_static_units' $unidade)) }
@@ -112,9 +112,55 @@ function Problemas($titulo, $hostids, $filtro, $x, $y, $w, $h) {
 }
 # Histórico de itens de texto: erros da sonda (só gravados quando a sonda falha) e logs. $colunas: @(@(nome, "host|chave"))
 function Historico($titulo, $colunas, $x, $y, $w, $h) {
-  $fs = @((f 0 'show_lines' 50), (f 0 'show_column_header' 1), (f 1 'time_period._reference' 'DASHBOARD._timeperiod')); $n = 0
+  # sem cabeçalho: em pt_BR o Zabbix escreve "Nome do parâmetro para o nome da página local" no lugar de "Nome"
+  $fs = @((f 0 'show_lines' 50), (f 0 'show_column_header' 0), (f 1 'time_period._reference' 'DASHBOARD._timeperiod')); $n = 0
   foreach ($c in $colunas) { if (-not $ids[$c[1]]) { throw "item não encontrado: $($c[1])" }; $fs += @((f 1 "columns.$n.name" $c[0]), (f 4 "columns.$n.itemid" $ids[$c[1]])); $n++ }
   @{ type = 'itemhistory'; name = $titulo; x = $x; y = $y; width = $w; height = $h; view_mode = 0; fields = $fs }
+}
+
+# ---------- Tela padrão de usabilidade (a mesma para todo produto) ----------
+# Segue o que as ferramentas de mercado mostram numa visão de uso (RUM/APM): volume (visitas, requisições), erros (taxa
+# de erro do servidor), tempo (média, p95 e pico) e satisfação (APDEX), e o detalhe por tela. Filtro no topo: um host
+# por cliente e um host "Todos os clientes" com a soma. O produto precisa enviar, com o prefixo dele (ex.: apura.):
+#   <p>.nota (APDEX, um valor por requisição: a contagem dele é o nº de requisições), <p>.erro e <p>.lenta (0/100 por
+#   requisição: a média é o %), <p>.visita (1 por visita), <p>.tempo (s), <p>.ultimo (unixtime),
+#   <p>.tela.nota["<Tela>"] (a contagem é o nº de acessos à tela) e <p>.tela.tempo["<Tela>"] (s).
+# Quando o produto registrar o tempo de TODA requisição, vale trocar "Tempo · média" por um p95 (percentil calculado).
+# $ref: host de referência (o "Todos os clientes"); $grupo: id do grupo de hosts do filtro; $telas: até 6 telas.
+function TelaUsabilidade($p, $ref, $grupo, $telas, $R = 'USO') {
+  $REGUAS['apdex'] = @(@('0', $CR), @('0.5', $AT), @('0.8', $GRAFITE))   # meta da 2D 0,80
+  $REGUAS['tela'] = @(@('0', $GRAFITE), @('2.5', $AT), @('4', $CR))        # s; 2,5 s é o "bom" do LCP (Core Web Vitals)
+  $REGUAS['erro'] = @(@('0', $GRAFITE), @('1', $AT), @('5', $CR))          # % de requisições com erro do servidor
+  $FUNCOES['conta'] = 4
+  $nome = $hosts[$ref].name
+  function C($rotulo, $chave, $x, $y, $w, $casas = 2, $regua = $null, $agrega = $null, $tam = 34) {
+    if ($ids["$ref|$chave"]) { return (Cartao $rotulo "$ref|$chave" $x $y $w 2 $casas $regua $agrega -ref $R -tamValor $tam) }
+    Cartao "$rotulo · sem medição ainda" "$ref|$p.nota" $x $y $w 2 -SoRotulo -tamRotulo 14
+  }
+  $w = @(
+    @{ type = 'hostnavigator'; name = 'Cliente'; x = 0; y = 0; width = 16; height = 4; view_mode = 0; fields = @((f 2 'groupids.0' $grupo), (f 1 'reference' $R)) }
+    (C 'Visitas no período' "$p.visita" 16 0 14 0 $null soma)
+    (C 'Requisições no período' "$p.nota" 30 0 14 0 $null conta)
+    (C 'APDEX · meta 0,80' "$p.nota" 44 0 14 2 'apdex' media)
+    (C 'Erros do servidor' "$p.erro" 58 0 14 1 'erro' media)
+    (C 'Lentas (mais de 1 s)' "$p.lenta" 16 2 14 1 'erro' media)
+    (C 'Tempo · média das lentas' "$p.tempo" 30 2 14 2 'tela' media)
+    (C 'Tempo · pico no período' "$p.tempo" 44 2 14 2 $null pico)
+    (C 'Último acesso' "$p.ultimo" 58 2 14 0 $null $null 18)
+  )
+  $i = 0
+  foreach ($t in $telas) {
+    $w += (C "$t · acessos" "$p.tela.nota[`"$t`"]" (12 * $i) 4 12 0 $null conta)
+    $w += (C "$t · tempo" "$p.tela.tempo[`"$t`"]" (12 * $i) 6 12 2 'tela' media)
+    $w += (C "$t · APDEX" "$p.tela.nota[`"$t`"]" (12 * $i) 8 12 2 'apdex' media)
+    $i++
+  }
+  $w += (Grafico 'Requisições por hora' @(@{ host = $nome; item = 'APDEX dos usuários (nota por requisição)'; cor = $AZUL; rotulo = 'Requisições'; agg = 4; intervalo = '1h' }) 0 10 24 5 $null $null $R)
+  $w += (Grafico 'APDEX (média de 15 min)' @(@{ host = $nome; item = 'APDEX dos usuários (nota por requisição)'; cor = $SINAL; rotulo = 'APDEX'; intervalo = '15m' }) 24 10 24 5 $null $null $R)
+  $w += (Grafico 'Tempo de resposta (s)' @(
+      @{ host = $nome; item = 'Tempo de resposta (requisições de 0,2 s ou mais)'; cor = $LILAS; rotulo = 'Média de 15 min'; intervalo = '15m' }
+      @{ host = $nome; item = 'Tempo de resposta (requisições de 0,2 s ou mais)'; cor = 'E59866'; rotulo = 'Pico de 15 min'; agg = 2; intervalo = '15m' }) 48 10 24 5 '!s' $null $R)
+  $w
 }
 
 # Chave do item no produto (o Lens tem chaves próprias: lens.saude.codigo em vez de site.codigo...)

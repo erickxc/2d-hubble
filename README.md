@@ -15,6 +15,24 @@ Este repositório é separado do Lens: aqui fica só o que é monitoramento dos 
 | `docs/PENDENCIAS.md` | **Situação e pendências**: o que falta, quem faz e como conferir | Leitura |
 | `docs/ESTUDO-PRODUTOS.md` | O que o Zabbix já tem de cada produto, riscos encontrados e o que falta | Leitura |
 
+## Situação em 30/11/2026
+
+- **Números dos painéis mudaram** no Zabbix. Valem estes: Observabilidade 2D **402**, Performance VPS 2D **403**,
+  2D Apura **404**, 2D Lens **405** (já no estilo novo, abas Experiência e Uso). O 401 agora é "2D · Projetos".
+  Os scripts acham o painel pelo nome, então não dependem do número. Os números citados abaixo e em `docs/` são os
+  de 24/11.
+- **Coletores instalados** na VPS 187 pelo admin: os 8 `app.log.rodada[...]` recebem a cada rodada e só um coletor do
+  Lens roda (sem duplicação). Painéis Observabilidade 2D e 2D Apura reaplicados com as colunas de log.
+- Não conferido: os gatilhos "Coletor … parado" (o login usado não abre a configuração dos hosts).
+- **Apura · tela padrão de usabilidade** (`TelaUsabilidade` no `comum.ps1`, aba **Usabilidade**): visitas, requisições,
+  APDEX, erros, lentas, tempos e o detalhe por tela, com filtro "Todos os clientes" ou um cliente. As contagens vêm do
+  log do site (nginx do `apura-frontend`, que tem toda chamada); o backend só registra o tempo das requisições de
+  200 ms ou mais, então o tempo médio é "das lentas" e as demais entram no APDEX como satisfeitas.
+- **Apura por cliente** (`apura.py`): o log das telas traz só o número do cliente (`cliente_id=9`); o host nasce
+  "Apura · Cliente 9" e ganha o nome quando ele entra em `NOMES`, no topo do `apura.py` (só o nome visível muda, o
+  histórico fica). O processamento e o ERP já vêm pelo nome do grupo. As abas **Clientes** e **Processamento** do painel
+  2D Apura entram no `painel-apura.ps1 -Aplicar` depois que o coletor criar os hosts na VPS.
+
 ## O que mudou em 24/11/2026
 
 **No Zabbix (só painéis, nada de host, item ou gatilho):**
@@ -37,7 +55,7 @@ quando o envio falhava no meio e relia o log inteiro do container a cada rodada.
 | Produto | Containers | Cron | O que envia |
 |---|---|---|---|
 | `lens` | 2d-lens | `*/2` | Métricas (APDEX, rotas, telas, uso por cliente, dados, deploy) e `lens.logs.bruto`, como o coletor antigo |
-| `apura` | apura-backend, apura-frontend, apura-worker | `*/5` | Logs (até 500 linhas por container e rodada) |
+| `apura` | apura-backend, apura-frontend, apura-worker | `*/5` | Logs (até 500 por container e rodada, sem as checagens de saúde) e métricas (`apura.py`): APDEX e tempo de cada tela **por cliente** (host `apura-cliente-<nº>`, grupo "2D Apura · Clientes") e worker/ERP **por grupo** (host `apura-grupo-<grupo>`, grupo "2D Apura · Grupos") |
 | `pregao` | pregao-backend, pregao-frontend, pregao-watcher | `*/5` | Logs (até 500) |
 | `baixar-xml` | baixar-xml e as 2 automações | `*/15` | Logs (até 1000) |
 | `hub`, `alcance`, `harmonizacao`, `opti-web` | os containers de cada um | `*/30` | Só as linhas de erro (error, exception, traceback, fatal…) |

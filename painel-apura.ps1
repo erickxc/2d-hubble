@@ -40,7 +40,7 @@ foreach ($e in $P.containers.GetEnumerator()) {
   $w += (Cartao $e.Value (& $c $n 'container_info.state.health') 0 $y 8 2 0 'saude' -SoRotulo -corRotulo $PAPEL -tamRotulo 24)
   $w += (Cartao 'CPU média' (& $c $n 'container_stats.cpu_pct_usage') 8 $y 8 2 1 'cpu' media)
   $w += (Cartao 'CPU pico' (& $c $n 'container_stats.cpu_pct_usage') 16 $y 8 2 1 'cpu' pico)
-  $w += (Cartao 'Memória · início do período' (& $c $n 'container_stats.memory.usage_total') 24 $y 8 2 1 $null primeiro)
+  $w += (Cartao 'Memória · início'(& $c $n 'container_stats.memory.usage_total') 24 $y 8 2 1 $null primeiro)
   $w += (Cartao 'Memória · agora' (& $c $n 'container_stats.memory.usage_total') 32 $y 8 2 1)
   $y += 2
 }
@@ -57,9 +57,55 @@ foreach ($e in $P.containers.GetEnumerator()) { $k = "$VPS|app.log[`"$($e.Key)`"
 $w += (Historico 'Logs' $logs 40 8 32 5)
 
 $paginas = @(@{ name = 'Apura'; widgets = $w })
+
+# ---------- Abas Usabilidade (tela padrão, comum.ps1) e Processamento: um host por cliente e um por grupo, criados pelo coletor.py apura ----------
+# Os cartões nascem com os itens de um host de referência e o filtro no topo troca o host. Item que a referência ainda
+# não tem vira "sem medição ainda" (aparece depois que o Apura escrever a linha correspondente).
+$REF_CLI = 'apura-todos'   # "Todos os clientes": o filtro abre nele
+$REF_GRP = 'apura-grupo-lupi'
+foreach ($h in (Zabbix 'host.get' @{ filter = @{ host = @($REF_CLI, $REF_GRP) }; output = @('hostid', 'host', 'name') })) { $hosts[$h.host] = $h }
+$grp = @{}; foreach ($g in (Zabbix 'hostgroup.get' @{ filter = @{ name = @('2D Apura · Clientes', '2D Apura · Grupos') }; output = @('groupid', 'name') })) { $grp[$g.name] = $g.groupid }
+if ($hosts[$REF_CLI] -and $hosts[$REF_GRP]) {
+  foreach ($i in (Zabbix 'item.get' @{ hostids = @($hosts[$REF_CLI].hostid, $hosts[$REF_GRP].hostid); output = @('itemid', 'key_'); selectHosts = @('host') })) { $ids["$($i.hosts[0].host)|$($i.key_)"] = $i.itemid }
+  $REGUAS['apdex'] = @(@('0', $CR), @('0.5', $AT), @('0.8', $GRAFITE))   # meta da 2D 0,80
+  $REGUAS['tela'] = @(@('0', $GRAFITE), @('2.5', $AT), @('4', $CR))
+  $REGUAS['sim'] = @(@('0', $GRAFITE), @('1', $CR))                       # 1 = problema
+  $REGUAS['dias'] = @(@('0', $GRAFITE), @('8', $CR))                      # o Apura só avisa com mais de 7 dias
+  $FUNCOES['conta'] = 4
+  function DoRef($ref, $hst, $rotulo, $chave, $x, $y, $w, $h, $casas = 2, $regua = $null, $agrega = $null, $tam = 34) {
+    if ($ids["$hst|$chave"]) { return (Cartao $rotulo "$hst|$chave" $x $y $w $h $casas $regua $agrega -ref $ref -tamValor $tam) }
+    $qualquer = @($ids.Keys | Where-Object { $_ -like "$hst|*" })[0]
+    Cartao "$rotulo · sem medição ainda" $qualquer $x $y $w $h -SoRotulo -tamRotulo 14
+  }
+  function Navegador($rotulo, $grupo, $ref) {
+    @{ type = 'hostnavigator'; name = $rotulo; x = 0; y = 0; width = 16; height = 2; view_mode = 0; fields = @((f 2 'groupids.0' $grupo), (f 1 'reference' $ref)) }
+  }
+  $TELAS = 'Lançamentos', 'Caixa', 'Achados', 'Despesas', 'Fechamento', 'Outras'
+
+  $cli = TelaUsabilidade 'apura' $REF_CLI $grp['2D Apura · Clientes'] $TELAS 'APCLI'
+
+  $R = 'APGRP'; $G = $REF_GRP; $nomeG = $hosts[$G].name
+  $proc = @(
+    (Navegador 'Grupo' $grp['2D Apura · Grupos'] $R)
+    (DoRef $R $G 'Falhas do worker' 'apura.worker.falha' 16 0 14 2 0 'sim' soma)
+    (DoRef $R $G 'Baixar o ano (média)' 'apura.worker.baixa' 30 0 14 2 1 $null media)
+    (DoRef $R $G 'Baixar o ano (pico)' 'apura.worker.baixa' 44 0 14 2 1 $null pico)
+    (DoRef $R $G 'Conferir um ano (média)' 'apura.worker.confere' 58 0 14 2 1 $null media)
+    (DoRef $R $G 'ERP · fonte não encontrada' 'apura.erp.sem_fonte' 0 2 18 2 0 'sim')
+    (DoRef $R $G 'ERP · dias sem atualizar' 'apura.erp.dias' 18 2 18 2 0 'dias')
+    (DoRef $R $G 'ERP · leitura (média)' 'apura.erp.tempo' 36 2 18 2 1 $null media)
+    (DoRef $R $G 'ERP · lançamentos sem XML' 'apura.erp.sem_xml' 54 2 18 2 0)
+  )
+  $proc += (Grafico 'Worker · tempo por ano (s)' @(
+      @{ host = $nomeG; item = 'Worker · tempo para baixar o ano'; cor = $SINAL; rotulo = 'Baixar o ano' }
+      @{ host = $nomeG; item = 'Worker · tempo para conferir um ano'; cor = $LILAS; rotulo = 'Conferir um ano' }) 0 4 36 5 '!s' $null $R)
+  $proc += (Grafico 'ERP · tempo de leitura (s)' @(@{ host = $nomeG; item = 'ERP · tempo de leitura'; cor = $AZUL; rotulo = 'Leitura do ERP' }) 36 4 36 5 '!s' $null $R)
+  $paginas += @{ name = 'Usabilidade'; widgets = $cli }, @{ name = 'Processamento'; widgets = $proc }
+} else { "Abas Usabilidade e Processamento ficam de fora: o coletor.py apura ainda não criou $REF_CLI e $REF_GRP na VPS" }
+
 $json = Join-Path $PSScriptRoot 'painel-apura.json'
 ConvertTo-Json -InputObject @{ name = $NOME; private = 0; auto_start = 0; pages = $paginas } -Depth 14 | Set-Content $json -Encoding UTF8
-"Painel montado localmente: $($w.Count) widgets -> $json"
+"Painel montado localmente: $($paginas.Count) aba(s), $(($paginas | ForEach-Object { $_.widgets.Count } | Measure-Object -Sum).Sum) widgets -> $json"
 if (-not $Aplicar) { exit 0 }
 
 $atual = @(Zabbix 'dashboard.get' @{ filter = @{ name = $NOME }; output = @('dashboardid') })
