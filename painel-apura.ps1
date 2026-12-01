@@ -48,13 +48,17 @@ foreach ($e in $P.containers.GetEnumerator()) {
 $w += (Grafico 'Memória do worker e do backend' @(
     @{ host = $VPS_NOME; item = 'Container /apura-worker: Memory usage total'; cor = $SINAL; rotulo = 'Worker' }
     @{ host = $VPS_NOME; item = 'Container /apura-backend: Memory usage total'; cor = $AZUL; rotulo = 'Backend' }) 40 2 32 6)
-# Linhas 8-12: worker x backend e logs
+# Linhas 8-17: à esquerda, falhas das sondas (1 = fora do ar naquele minuto) e worker x backend; à direita, os logs no
+# mesmo período, para ler o que aconteceu no minuto de cada falha (01/12/2026: as quedas da semana foram reinícios do backend)
+$w += (Grafico 'Falhas do site e do backend (1 = fora do ar)' @(
+    @{ host = $hosts[$SITE].name; item = 'Failed step of scenario*'; cor = 'F1948A'; rotulo = 'Site'; agg = 2 }
+    @{ host = $hosts[$API].name; item = 'Failed step of scenario*'; cor = 'F7DC6F'; rotulo = 'Backend'; agg = 2 }) 0 8 40 5)
 $w += (Grafico 'CPU do worker (%) × tempo do backend (s)' @(
     @{ host = $VPS_NOME; item = 'Container /apura-worker: CPU percent usage'; cor = $SINAL; rotulo = 'CPU do worker' }
-    @{ host = $hosts[$API].name; item = 'Tempo de resposta'; cor = $LILAS; rotulo = 'Tempo do backend'; eixo = 1 }) 0 8 40 5 '%' '!s')
+    @{ host = $hosts[$API].name; item = 'Tempo de resposta'; cor = $LILAS; rotulo = 'Tempo do backend'; eixo = 1 }) 0 13 40 5 '%' '!s')
 $logs = @(, @('Sonda do site', "$SITE|web.test.error[Site]")) + @(, @('Sonda do backend', "$API|web.test.error[Site]"))
 foreach ($e in $P.containers.GetEnumerator()) { $k = "$VPS|app.log[`"$($e.Key)`"]"; if ($ids[$k]) { $logs += , @($e.Value, $k) } }
-$w += (Historico 'Logs' $logs 40 8 32 5)
+$w += (Historico 'Logs' $logs 40 8 32 10)
 
 $paginas = @(@{ name = 'Apura'; widgets = $w })
 

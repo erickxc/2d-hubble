@@ -5,7 +5,7 @@ Este repositório é separado do Lens: aqui fica só o que é monitoramento dos 
 
 | Arquivo | O que faz | Onde roda |
 |---|---|---|
-| `painel-observabilidade.ps1` | Monta o painel **Observabilidade 2D** (id 403) pela API do Zabbix: uma aba por produto + aba Todos | Qualquer máquina com PowerShell e o token |
+| `painel-observabilidade.ps1` | Monta o painel **2D HUBBLE** (id 402; até 01/12/2026 se chamava "Observabilidade 2D") pela API do Zabbix: uma aba por produto + aba Todos | Qualquer máquina com PowerShell e o token |
 | `painel-capacidade.ps1` | Monta o painel **Performance VPS 2D** (id 404): capacidade da VPS 187 e saúde do Zabbix | Idem |
 | `painel-apura.ps1` | Monta o painel **2D Apura** (id 405): tempo real do backend, memória no início do período × agora (vazamento), CPU do worker × tempo do backend, healthcheck, logs | Idem |
 | `painel-lens.ps1` | Monta o painel **2D Lens** (id 401) no estilo novo: Experiência (APDEX, telas, cálculos, dados) e Uso, com filtro de Cliente. **Ainda não aplicado:** o 401 é do Admin e o usuário do token não pode editá-lo | Idem |
@@ -16,6 +16,9 @@ Este repositório é separado do Lens: aqui fica só o que é monitoramento dos 
 | `docs/ESTUDO-PRODUTOS.md` | O que o Zabbix já tem de cada produto, riscos encontrados e o que falta | Leitura |
 
 ## Situação em 30/11/2026
+
+- **01/12/2026:** o painel "Observabilidade 2D" (402) passou a se chamar **2D HUBBLE** (só o nome; as abas ficaram
+  iguais). O `painel-observabilidade.ps1` acha o painel pelo nome novo ou pelo antigo.
 
 - **Números dos painéis mudaram** no Zabbix. Valem estes: Observabilidade 2D **402**, Performance VPS 2D **403**,
   2D Apura **404**, 2D Lens **405** (já no estilo novo, abas Experiência e Uso). O 401 agora é "2D · Projetos".

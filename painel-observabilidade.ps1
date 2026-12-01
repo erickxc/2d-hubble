@@ -1,4 +1,4 @@
-﻿# Painel "Observabilidade 2D" do Zabbix da VPS 187: uma aba por produto, todas com o mesmo layout
+﻿# Painel "2D HUBBLE" (antes "Observabilidade 2D") do Zabbix da VPS 187: uma aba por produto, todas com o mesmo layout
 # (o do Pregão, aprovado em 24/11/2026). A aba faz o papel do filtro de Produto: o seletor de host do Zabbix
 # não serve aqui, porque os containers ficam todos no host vps-187 com o nome do produto na chave do item.
 #  - Linha do site: código HTTP, tempo agora / média / pico no período, disponibilidade 24 h, certificado
@@ -12,8 +12,8 @@ param([switch]$Aplicar, [string]$Token = (Join-Path $env:LOCALAPPDATA '2d-lens-m
 . (Join-Path $PSScriptRoot 'comum.ps1')
 
 
-$NOME = 'Observabilidade 2D'
-$NOME_ANTIGO = '2D · Pregão'   # o painel 403 nasceu com esse nome; é ele que vira o Observabilidade 2D
+$NOME = '2D HUBBLE'
+$NOME_ANTIGO = 'Observabilidade 2D'   # nome até 01/12/2026 (antes ainda "2D · Pregão"); o painel com ele vira o 2D HUBBLE
 
 
 # Abas publicadas por enquanto (24/11/2026); os demais ficam na tabela, prontos para entrar
