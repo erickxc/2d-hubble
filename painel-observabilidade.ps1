@@ -219,12 +219,31 @@ function PorProduto($sufixo) {
     @{ host = $VPS_NOME; item = "Container /$($e.Value.filtro)*: $sufixo"; cor = $PALETA[$i % $PALETA.Count]; rotulo = $e.Key; agg = 5; empilhar = $true }; $i++
   }
 }
+# Na 77: os mesmos pedaços de nome que o coletor.py usa ('padroes': o container é do produto quando o nome contém o
+# pedaço), no padrão de nome de item do Zabbix "Container /*<pedaço>*: ...". O Postgres da 77 é o banco DW.
+$PRODUTOS77 = [ordered]@{ 'Price' = 'price'; 'Metabase' = 'metabase'; 'MinIO' = 'minio'; 'Raptor' = 'raptor'; '578' = '578'
+  'Controle DARJ' = 'darj'; 'Book Tevah' = 'tevah'; '2D Acessos' = 'acessos'; 'Banco DW' = 'postgres' }
+function PorProduto77($sufixo) {
+  $i = 0
+  foreach ($e in $PRODUTOS77.GetEnumerator()) {
+    @{ host = $hosts[$VPS77].name; item = "Container /*$($e.Value)*: $sufixo"; cor = $PALETA[$i % $PALETA.Count]; rotulo = $e.Key; agg = 5; empilhar = $true }; $i++
+  }
+}
 function Servidores {
   $w = @(Vps $VPS 0); $y = 2
-  if ($hosts[$VPS77]) { $w += @(Vps $VPS77 2); $y = 4 }
-  $hg = 7 - $y   # linhas 2-6 (ou 4-6 com a 77)
-  $w += (Grafico 'Memória por produto na VPS 187 (empilhada; 31 GB)' @(PorProduto 'Memory usage total') 0 $y 36 $hg)
-  $w += (Grafico 'CPU por produto na VPS 187 (%, empilhada; 100% = 1 núcleo de 8)' @(PorProduto 'CPU percent usage') 36 $y 36 $hg)
+  if ($hosts[$VPS77]) {
+    # linhas 0-3: as duas VPS; 4-6: memória e CPU por produto, 187 à esquerda e 77 à direita
+    $w += @(Vps $VPS77 2); $y = 4; $hg = 3
+    $w += (Grafico 'Memória por produto · VPS 187 (empilhada)' @(PorProduto 'Memory usage total') 0 $y 18 $hg)
+    $w += (Grafico 'CPU por produto · VPS 187 (%, 100% = 1 núcleo)' @(PorProduto 'CPU percent usage') 18 $y 18 $hg)
+    $w += (Grafico 'Memória por produto · VPS 77 (empilhada)' @(PorProduto77 'Memory usage total') 36 $y 18 $hg)
+    $w += (Grafico 'CPU por produto · VPS 77 (%, 100% = 1 núcleo)' @(PorProduto77 'CPU percent usage') 54 $y 18 $hg)
+  }
+  else {
+    $hg = 7 - $y   # linhas 2-6
+    $w += (Grafico 'Memória por produto na VPS 187 (empilhada; 31 GB)' @(PorProduto 'Memory usage total') 0 $y 36 $hg)
+    $w += (Grafico 'CPU por produto na VPS 187 (%, empilhada; 100% = 1 núcleo de 8)' @(PorProduto 'CPU percent usage') 36 $y 36 $hg)
+  }
   # Linhas 7-8: o monitoramento está funcionando? (e a pior leitura do banco DW no período: 0 = caiu)
   $cart = @(
     @{ rotulo = 'Zabbix · itens atrasados > 10 min'; chave = "$ZBX|zabbix[queue,10m]"; regua = 'fila' }
