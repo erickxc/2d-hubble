@@ -130,18 +130,19 @@ function Produtos {
       @{ rotulo = 'Erros do servidor (5xx) no período'; chave = (Ancora 'uso.erros'); regua = 'erros'; agrega = 'soma' }) 16 2 56 2 $R)
   $w += $uso
   $y = if ($uso.Count) { 4 } else { 2 }; $hg = 7 - $y
-  # Tempo de resposta (o Lens chama o item de "Tempo de resposta da saúde"), CPU/memória dos containers e acessos por
-  # tela (uso.tela). Por nome do item, sem âncora: funcionam antes de o item existir e ficam vazios no produto sem ele
-  $w += (Grafico 'Tempo de resposta (s)' @(
-      @{ host = $nome; item = 'Tempo de resposta'; cor = $SINAL; rotulo = 'Tempo de resposta' }
-      @{ host = $nome; item = 'Tempo de resposta da saúde'; cor = $SINAL; rotulo = 'Tempo de resposta' }) 16 $y 19 $hg '!s' -ref $R)
-  $w += (Grafico 'CPU (%) e memória dos containers' @(
-      @{ host = $nome; item = 'CPU do produto (soma dos containers)'; cor = $AZUL; rotulo = 'CPU' }
-      @{ host = $nome; item = 'Memória do produto (soma dos containers)'; cor = $LILAS; rotulo = 'Memória'; eixo = $true }) 35 $y 19 $hg -ref $R)
-  $w += (Grafico 'Acessos por tela (por hora)' @(@{ host = $nome; item = 'Uso · acessos · *'; cor = $AZUL; rotulo = 'Acessos'; agg = 5; intervalo = '1h' }) 54 $y 18 $hg -ref $R)
-  # Linhas 7-12: erros nos logs (por hora; as últimas linhas, quando já existem) e os problemas do produto no período
+  # Tempo de resposta, CPU, memória e requisições: gráfico clássico de um item, que troca para o produto clicado (o
+  # svggraph ficava preso no produto de referência). Item que ainda não existe em nenhum produto não entra. O Lens tem
+  # chave própria de tempo (lens.saude.tempo) e fica vazio aqui; o tempo dele aparece no cartão e na aba Clientes
+  $graf = @(
+    (GraficoSimples 'Tempo de resposta (s)' "$b|site.tempo" 0 0 0 0 $R)
+    (GraficoSimples 'CPU (%, 100% = 1 núcleo)' (Ancora 'produto.cpu') 0 0 0 0 $R)
+    (GraficoSimples 'Memória' (Ancora 'produto.memoria') 0 0 0 0 $R)
+    (GraficoSimples 'Requisições (por rodada)' (Ancora 'uso.requisicoes') 0 0 0 0 $R)) | Where-Object { $_ }
+  $lg = [math]::Floor(56 / $graf.Count); $x = 16
+  foreach ($g in $graf) { $g.x = $x; $g.y = $y; $g.width = $(if ($g -eq $graf[-1]) { 72 - $x } else { $lg }); $g.height = $hg; $x += $lg; $w += $g }
+  # Linhas 7-12: erros nos logs (por rodada; as últimas linhas, quando já existem) e os problemas do produto no período
   $hErros = if ($ultimos) { 3 } else { 6 }
-  $w += (Grafico 'Erros nos logs (por hora)' @(@{ host = $nome; item = 'Linhas de erro nos logs (por rodada)'; cor = $AT; rotulo = 'Linhas de erro'; agg = 5; intervalo = '1h' }) 16 7 28 $hErros -ref $R)
+  $w += @(GraficoSimples 'Erros nos logs (por rodada)' (Ancora 'app.log.erros') 16 7 28 $hErros $R)
   if ($ultimos) { $w += (Historico 'Últimos erros' @(, @('Erro', $ultimos)) 16 10 28 3 -ref $R) }
   $w += (Problemas 'Problemas do produto no período' $null $null 44 7 28 6 2 $R)
   @{ name = 'Produtos'; widgets = $w }

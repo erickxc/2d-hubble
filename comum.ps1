@@ -106,6 +106,14 @@ function Grafico($titulo, $series, $x, $y, $w, $h, $unidade = $null, $unidadeDir
   if ($ref) { $fs += (f 1 'override_hostid._reference' "$ref._hostid") }
   @{ type = 'svggraph'; name = $titulo; x = $x; y = $y; width = $w; height = $h; view_mode = 0; fields = $fs }
 }
+# Gráfico clássico de um item (simple graph) que segue o navegador: o Zabbix 7.0 troca o host e mantém a chave. O
+# svggraph com $ref ficava preso no host de referência (testado no painel em 02/12/2026), por isso o detalhe usa este.
+# $chave = "host|chave" de um item que já existe (âncora); sem ele o widget não entra.
+function GraficoSimples($titulo, $chave, $x, $y, $w, $h, $ref) {
+  if (-not $chave -or -not $ids[$chave]) { return }
+  $fs = @((f 0 'source_type' 1), (f 4 'itemid.0' $ids[$chave]), (f 0 'show_legend' 0), (f 1 'time_period._reference' 'DASHBOARD._timeperiod'), (f 1 'override_hostid._reference' "$ref._hostid"))
+  @{ type = 'graph'; name = $titulo; x = $x; y = $y; width = $w; height = $h; view_mode = 0; fields = $fs }
+}
 function Problemas($titulo, $hostids, $filtro, $x, $y, $w, $h, $mostra = 2, $ref = $null) {
   # show 2 = histórico: os problemas que abriram e fecharam no período, com início, fim e duração; 3 = só os abertos
   # (1 = recentes). Até 02/12/2026 o padrão era 3, com o comentário trocado: os painéis mostravam só os abertos.
