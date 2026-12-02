@@ -123,7 +123,7 @@ def garantir_itens(pares: set[tuple[str, str]]) -> dict:
                 g = zabbix("hostgroup.get", {"filter": {"name": gnome}, "output": ["groupid"]})
                 grupos[gnome] = g[0]["groupid"] if g else zabbix("hostgroup.create", {"name": gnome})["groupids"][0]
             hostid = zabbix("host.create", {"host": host, "name": nome, "groups": [{"groupid": grupos[gnome]}],
-                                            "description": "Apura: medições tiradas dos logs (coletor.py apura, repositório observabilidade-2d)"})["hostids"][0]
+                                            "description": "Apura: medições tiradas dos logs (coletor.py apura, repositório 2d-hubble)"})["hostids"][0]
             print(f"host criado: {nome}")
         todas = sorted(chaves)
         existentes = {i["key_"]: i["itemid"] for i in zabbix("item.get", {"hostids": hostid, "filter": {"key_": todas}, "output": ["itemid", "key_"]})}

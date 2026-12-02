@@ -258,9 +258,9 @@ O banco ganha um host próprio para os itens `pgsql.*` não se misturarem com os
 
 ```sh
 mkdir -p /PRODUCAO
-git clone https://github.com/erickxc/observabilidade-2d.git /PRODUCAO/observabilidade-2d   # se já existir: cd ... && git pull
+git clone https://github.com/erickxc/2d-hubble.git /PRODUCAO/2d-hubble   # se já existir: cd ... && git pull
 python3 --version                                          # 3.8 ou maior
-python3 /PRODUCAO/observabilidade-2d/coletor.py --teste    # precisa imprimir: ok
+python3 /PRODUCAO/2d-hubble/coletor.py --teste    # precisa imprimir: ok
 ```
 
 O repositório é privado: se o clone pedir login, use um token pessoal do GitHub com leitura. Sem acesso, pare os
@@ -284,7 +284,7 @@ Sem acesso SSH da 77 para a 187: peça o arquivo ao admin da 187 por um canal pr
 O coletor fala com a API pela porta web da 187 (o padrão dele é `127.0.0.1:8080`, que só vale dentro da 187):
 
 ```sh
-cd /PRODUCAO/observabilidade-2d
+cd /PRODUCAO/2d-hubble
 export ZABBIX_URL=http://187.77.56.125:6710/api_jsonrpc.php
 for p in price metabase minio raptor p578 darj book-tevah acessos; do python3 coletor.py $p; echo "$p: código $?"; done
 sleep 60
@@ -308,14 +308,14 @@ for p in price metabase minio raptor p578 darj book-tevah acessos; do python3 co
 crontab -l > /PRODUCAO/2d-lens-monitor/crontab-antes-$(date +%F-%H%M).txt 2>/dev/null
 { crontab -l 2>/dev/null | grep -v -e 'coletor.py' -e '^ZABBIX_URL='; cat <<'EOF'
 ZABBIX_URL=http://187.77.56.125:6710/api_jsonrpc.php
-*/5  * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py price      >> /PRODUCAO/2d-lens-monitor/coletor-price.log 2>&1
-*/30 * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py metabase   >> /PRODUCAO/2d-lens-monitor/coletor-metabase.log 2>&1
-*/30 * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py minio      >> /PRODUCAO/2d-lens-monitor/coletor-minio.log 2>&1
-*/30 * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py raptor     >> /PRODUCAO/2d-lens-monitor/coletor-raptor.log 2>&1
-*/30 * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py p578       >> /PRODUCAO/2d-lens-monitor/coletor-p578.log 2>&1
-*/30 * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py darj       >> /PRODUCAO/2d-lens-monitor/coletor-darj.log 2>&1
-*/30 * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py book-tevah >> /PRODUCAO/2d-lens-monitor/coletor-book-tevah.log 2>&1
-*/30 * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py acessos    >> /PRODUCAO/2d-lens-monitor/coletor-acessos.log 2>&1
+*/5  * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py price      >> /PRODUCAO/2d-lens-monitor/coletor-price.log 2>&1
+*/30 * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py metabase   >> /PRODUCAO/2d-lens-monitor/coletor-metabase.log 2>&1
+*/30 * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py minio      >> /PRODUCAO/2d-lens-monitor/coletor-minio.log 2>&1
+*/30 * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py raptor     >> /PRODUCAO/2d-lens-monitor/coletor-raptor.log 2>&1
+*/30 * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py p578       >> /PRODUCAO/2d-lens-monitor/coletor-p578.log 2>&1
+*/30 * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py darj       >> /PRODUCAO/2d-lens-monitor/coletor-darj.log 2>&1
+*/30 * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py book-tevah >> /PRODUCAO/2d-lens-monitor/coletor-book-tevah.log 2>&1
+*/30 * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py acessos    >> /PRODUCAO/2d-lens-monitor/coletor-acessos.log 2>&1
 EOF
 } | crontab -
 crontab -l | grep -c 'coletor.py'      # precisa dar 8

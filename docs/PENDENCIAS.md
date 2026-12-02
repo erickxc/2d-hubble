@@ -1,7 +1,7 @@
 # Observabilidade 2D: situação e pendências (24/11/2026)
 
 O que foi feito no Zabbix da VPS 187 e o que falta, ponto por ponto, com quem faz e como conferir.
-Zabbix: `http://187.77.56.125:6710` (dentro da VPS: `http://127.0.0.1:8080`). Repositório: `github.com/erickxc/observabilidade-2d`.
+Zabbix: `http://187.77.56.125:6710` (dentro da VPS: `http://127.0.0.1:8080`). Repositório: `github.com/erickxc/2d-hubble`.
 
 **Atualização de 02/12/2026:** os pontos 4, 5, 8, 9 e 10 viraram passo a passo pronto para os admins:
 [ADMIN-VPS187.md](ADMIN-VPS187.md) (coletores, métricas da máquina, bancos, Docker, gatilhos, sondas) e
@@ -62,7 +62,7 @@ no Observabilidade 2D.
 ## 3. Acesso ao repositório
 
 O repositório é privado. Quem vai clonar na VPS precisa ser colaborador:
-GitHub → `erickxc/observabilidade-2d` → Settings → Collaborators → Add people. Na VPS, o `git clone` pede o usuário e
+GitHub → `erickxc/2d-hubble` → Settings → Collaborators → Add people. Na VPS, o `git clone` pede o usuário e
 um token pessoal do GitHub (ou use uma deploy key de leitura).
 
 ## 4. Coletores (um por produto)
@@ -77,7 +77,7 @@ produto (lens, apura, pregao, baixar-xml, hub, alcance, harmonizacao, opti-web),
 e o do Lens substitui o antigo com a mesma regra de métricas. Passo a passo completo no
 [ADMIN-VPS187.md](ADMIN-VPS187.md); em resumo:
 
-1. `git clone` em `/PRODUCAO/observabilidade-2d` e `python3 coletor.py --teste` (imprime ok).
+1. `git clone` em `/PRODUCAO/2d-hubble` e `python3 coletor.py --teste` (imprime ok).
 2. Apagar do cron a linha do `coletor-logs-docker.py` (o novo continua de onde ele parou, sem reenviar).
 3. Rodar cada produto na mão duas vezes (a primeira cria os itens) e conferir código 0.
 4. Colocar as 8 linhas no cron (frequências no README).

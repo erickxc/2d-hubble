@@ -9,7 +9,7 @@ que não deu certo e por quê**.
 
 ## Contexto
 
-- O repositório `github.com/erickxc/observabilidade-2d` (em `/PRODUCAO/observabilidade-2d`) tem um coletor por
+- O repositório `github.com/erickxc/2d-hubble` (em `/PRODUCAO/2d-hubble`) tem um coletor por
   produto (`coletor.py <produto>`). Cada um lê o `docker logs` dos containers do produto e envia ao Zabbix desta VPS
   (`http://127.0.0.1:8080/api_jsonrpc.php`) com o token de `/PRODUCAO/2d-lens-monitor/zabbix-token.txt`.
 - O que muda desde a instalação anterior:
@@ -39,10 +39,17 @@ que não deu certo e por quê**.
 
 ## 1. Atualizar o repositório e testar a lógica
 
+O repositório mudou de nome em 02/12/2026: `observabilidade-2d` virou `2d-hubble` (no GitHub e na pasta). Na primeira
+vez, mova a pasta e troque o endereço; o cron do passo 2 já usa o caminho novo, e o estado dos coletores fica em
+`/PRODUCAO/2d-lens-monitor`, que não muda (nada se perde nem se repete):
+
 ```sh
-cd /PRODUCAO/observabilidade-2d && git pull
+[ -d /PRODUCAO/observabilidade-2d ] && mv /PRODUCAO/observabilidade-2d /PRODUCAO/2d-hubble
+cd /PRODUCAO/2d-hubble && git remote set-url origin https://github.com/erickxc/2d-hubble.git && git pull
 python3 coletor.py --teste        # precisa imprimir: ok
 ```
+
+Faça o passo 2 logo em seguida: até lá, as linhas antigas do cron apontam para uma pasta que não existe mais.
 
 Se não imprimir `ok`, pare e reporte a saída: os passos 2 e 3 dependem do coletor novo.
 
@@ -53,14 +60,14 @@ Troca o bloco inteiro dos coletores pelo bloco final (assim não sobra linha vel
 ```sh
 crontab -l > /PRODUCAO/2d-lens-monitor/crontab-antes-$(date +%F-%H%M).txt      # cópia do cron atual
 { crontab -l | grep -v 'coletor.py'; cat <<'EOF'
-*/2  * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py lens         >> /PRODUCAO/2d-lens-monitor/coletor-lens.log 2>&1
-*/5  * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py apura        >> /PRODUCAO/2d-lens-monitor/coletor-apura.log 2>&1
-*/5  * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py pregao       >> /PRODUCAO/2d-lens-monitor/coletor-pregao.log 2>&1
-*/5  * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py harmonizacao >> /PRODUCAO/2d-lens-monitor/coletor-harmonizacao.log 2>&1
-*/30 * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py hub          >> /PRODUCAO/2d-lens-monitor/coletor-hub.log 2>&1
-*/30 * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py alcance      >> /PRODUCAO/2d-lens-monitor/coletor-alcance.log 2>&1
-*/30 * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py opti-web     >> /PRODUCAO/2d-lens-monitor/coletor-opti-web.log 2>&1
-*/30 * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py evolution    >> /PRODUCAO/2d-lens-monitor/coletor-evolution.log 2>&1
+*/2  * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py lens         >> /PRODUCAO/2d-lens-monitor/coletor-lens.log 2>&1
+*/5  * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py apura        >> /PRODUCAO/2d-lens-monitor/coletor-apura.log 2>&1
+*/5  * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py pregao       >> /PRODUCAO/2d-lens-monitor/coletor-pregao.log 2>&1
+*/5  * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py harmonizacao >> /PRODUCAO/2d-lens-monitor/coletor-harmonizacao.log 2>&1
+*/30 * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py hub          >> /PRODUCAO/2d-lens-monitor/coletor-hub.log 2>&1
+*/30 * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py alcance      >> /PRODUCAO/2d-lens-monitor/coletor-alcance.log 2>&1
+*/30 * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py opti-web     >> /PRODUCAO/2d-lens-monitor/coletor-opti-web.log 2>&1
+*/30 * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py evolution    >> /PRODUCAO/2d-lens-monitor/coletor-evolution.log 2>&1
 EOF
 } | crontab -
 crontab -l | grep -c 'coletor.py'              # precisa dar 8
@@ -76,7 +83,7 @@ crontab -l | grep -c 'coletor-logs-docker.py'  # precisa dar 0 (o coletor antigo
 ## 3. Rodar cada produto na mão, duas vezes
 
 ```sh
-cd /PRODUCAO/observabilidade-2d
+cd /PRODUCAO/2d-hubble
 for p in lens apura pregao harmonizacao hub alcance opti-web evolution; do python3 coletor.py $p; echo "$p: código $?"; done
 sleep 60
 for p in lens apura pregao harmonizacao hub alcance opti-web evolution; do python3 coletor.py $p; echo "$p: código $?"; done

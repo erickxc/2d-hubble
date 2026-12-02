@@ -1,4 +1,4 @@
-# Observabilidade 2D
+# 2D HUBBLE
 
 Painéis do Zabbix da VPS 187 e os coletores que levam os logs e as métricas dos containers para eles.
 Este repositório é separado do Lens: aqui fica só o que é monitoramento dos produtos.
@@ -119,7 +119,7 @@ produto escreve mais do que o teto por rodada: aumentar `max` ou passar para `fi
 
 O passo a passo completo, com cron, gatilhos e conferência, está em [docs/ADMIN-VPS187.md](docs/ADMIN-VPS187.md)
 (VPS 187) e [docs/ADMIN-VPS77.md](docs/ADMIN-VPS77.md) (VPS 77). Em resumo: `git pull` (ou `git clone` na primeira
-vez) em `/PRODUCAO/observabilidade-2d`, `python3 coletor.py --teste` (deve imprimir `ok`), token em
+vez) em `/PRODUCAO/2d-hubble`, `python3 coletor.py --teste` (deve imprimir `ok`), token em
 `/PRODUCAO/2d-lens-monitor/zabbix-token.txt`, cada produto rodado duas vezes na mão (na primeira é normal "Item is not
 in configuration cache") e uma linha por produto no cron. Depois, avisar o Erick para reaplicar os painéis.
 

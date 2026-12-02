@@ -239,7 +239,7 @@ def item_de_log(hostid, chave, nome, itens, tipo=4):
     if chave not in itens:
         itens[chave] = zabbix('item.create', {'hostid': hostid, 'name': nome, 'key_': chave, 'type': 2, 'value_type': tipo,
                                               'history': '7d', 'trends': '0' if tipo == 4 else '30d',
-                                              'description': 'Enviado por coletor.py (repositório observabilidade-2d)'})['itemids'][0]
+                                              'description': 'Enviado por coletor.py (repositório 2d-hubble)'})['itemids'][0]
     return itens[chave]
 
 
@@ -272,7 +272,7 @@ def item_calculado(hostid, chave, containers, itens, formulas, host=HOST):
     if chave not in itens:
         itens[chave] = zabbix('item.create', {'hostid': hostid, 'name': nome, 'key_': chave, 'type': 15, 'value_type': tipo,
                                               'delay': '1m', 'params': f, 'units': unidade, 'history': '7d', 'trends': '30d',
-                                              'description': 'Criado por coletor.py (repositório observabilidade-2d)'})['itemids'][0]
+                                              'description': 'Criado por coletor.py (repositório 2d-hubble)'})['itemids'][0]
     elif formulas.get(chave) != f:   # os containers do produto mudaram
         zabbix('item.update', {'itemid': itens[chave], 'params': f})
     formulas[chave] = f
