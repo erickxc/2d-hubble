@@ -1,29 +1,80 @@
-# Observabilidade 2D: situação e pendências (24/11/2026)
+# 2D HUBBLE: situação e pendências (atualizado em 02/12/2026)
 
 O que foi feito no Zabbix da VPS 187 e o que falta, ponto por ponto, com quem faz e como conferir.
 Zabbix: `http://187.77.56.125:6710` (dentro da VPS: `http://127.0.0.1:8080`). Repositório: `github.com/erickxc/2d-hubble`.
 
-**Atualização de 02/12/2026:** os pontos 4, 5, 8, 9 e 10 viraram passo a passo pronto para os admins:
-[ADMIN-VPS187.md](ADMIN-VPS187.md) (coletores, métricas da máquina, bancos, Docker, gatilhos, sondas) e
-[ADMIN-VPS77.md](ADMIN-VPS77.md) (agente, firewall, banco DW, coletores, gatilhos). Baixar XML e Virada saem do
-monitoramento; o Evolution entra só com logs.
+## Situação em 02/12/2026 (revisão antes de mandar aos admins)
 
-Resumo:
+**Feito pelo Erick, pela API do Zabbix.** Já está no ar e foi conferido:
+
+- **Painel 2D HUBBLE** (402) em 4 abas: Agora, Produtos, Clientes e Servidores. Ele junta os painéis antigos 2D Apura,
+  2D Lens e Performance VPS 2D. Na aba Produtos, clicar num produto troca o detalhe e a logo.
+- **Alertas criados:**
+  - "Banco DW (77) fora do alcance da VPS 187" (Alta);
+  - "Muitos erros nos logs" nos 16 produtos (Média).
+- **CPU e memória por produto:** itens `produto.cpu` e `produto.memoria` nos 8 produtos da 187, já calculando.
+- **Hosts `vps-77` e `pg-dw`** cadastrados desativados.
+  - O `vps-77` usa os templates Linux e Docker, com agente passivo. Assim a porta 10051 da 187 não precisa ser
+    publicada, e os itens do template 2D · VPS não precisam ser apagados.
+- **Memória e CPU por produto do próprio Zabbix** (aba Servidores): o nome dos containers estava errado
+  (`zabbix-2d-lens-*`); corrigido para `zabbix-2d-*`.
+
+**Revisão dos passos a passo.** Mudanças feitas antes de mandar aos admins:
+
+- **Risco de criar um segundo Zabbix.** Os comandos de `docker compose` não informavam o projeto. Rodados na pasta do
+  Lens, criariam um Zabbix novo e vazio. Agora usam `-p` e `-f` lidos do próprio container (ADMIN-VPS187, passo 5).
+- **Template Linux no `vps-187`.** A versão anterior mandava apagar CPU, carga e memória do template 2D · VPS para
+  vincular o Linux ao `vps-187`. Isso perderia o histórico e quebraria os painéis. Não é mais necessário: o host
+  `Zabbix server` já tem o Linux, pelo mesmo agente. Agora só se ajustam os discos e a rede dele (ADMIN-VPS187, 6.1).
+- **`iptables-persistent`.** Saiu dos dois documentos: no Ubuntu, instalar esse pacote desinstala o `ufw`. A porta
+  10051 da 187 não é mais aberta.
+- **Valor com barra vertical.** O filtro de containers do Docker estava numa tabela, escrito com `\|`. Copiado como
+  estava, viraria um filtro errado. Foi para um bloco de código.
+- **Alertas de coletor parado.** Saíram das mãos dos admins: o Erick cria com `zabbix-alertas-e-hosts.ps1 -Aplicar`
+  depois do relatório. O script cria os que faltam (Evolution e os 8 da 77) e corrige o prazo da Harmonização para
+  15 min.
+- **Logo do HUBBLE no login.** Entra no mesmo passo da recriação do agente (ADMIN-VPS187, passo 5.3). O web é
+  recriado com o projeto certo.
+
+**Falta, por ordem:**
+
+1. **Admin da 187:** [ADMIN-VPS187.md](ADMIN-VPS187.md).
+2. **Admin da 77:** [ADMIN-VPS77.md](ADMIN-VPS77.md). Não depende do 1; pode ser em paralelo.
+3. **Erick, depois dos relatórios:**
+   - rodar `zabbix-alertas-e-hosts.ps1 -Aplicar` e depois `painel-observabilidade.ps1 -Aplicar`;
+   - conferir no painel: erros, uso, VPS 77 e o login com a logo;
+   - copiar uma linha `sem produto` da 77 para o `coletor.py`, se algum container ficou sem dono.
+4. **Erick, depois da revisão:** apagar os painéis antigos 403, 404 e 405 (com cópia antes).
+
+**Observações da revisão (sem ação imediata):**
+
+- **Alertas duplicados na 187.** A máquina tem alertas de CPU e memória duas vezes: os do 2D · VPS (no `vps-187`) e
+  os do Linux (no `Zabbix server`). Se incomodar, desativar um dos pares.
+- **Token sem criptografia.** O token dos coletores da 77 vai pela internet em HTTP até o HTTPS do Zabbix sair
+  (ponto 6).
+- **Sondas com problema:**
+  - a sonda da 2D Acessos API devolve 404 (talvez o endereço da sonda esteja errado);
+  - o Metabase está fora desde 01/12 às 15:25.
+- **Lens:** reiniciou 15 vezes em 7 dias.
+- **Uso por cliente do Lens:** o Lens não grava o cliente no log de acesso (a rota sai como `/api/:empresa/...`).
+  Pendente de decisão.
+
+Resumo dos pontos (a numeração é a de 24/11; o detalhe de cada um está abaixo):
 
 | # | Ponto | Situação | Quem |
 |---|---|---|---|
-| 1 | Painéis Observabilidade 2D, Performance VPS 2D e 2D Apura | Prontos | — |
-| 2 | Painel 2D Lens (401) no estilo novo | Script pronto; falta permissão | Admin do Zabbix |
-| 3 | Acesso ao repositório (privado) | Falta | Dono do repositório (erickxc) |
-| 4 | Coletores (um por produto, inclusive o novo do Lens) | Passo a passo pronto (ADMIN-VPS187, ADMIN-VPS77) | Admins das VPS 187 e 77 |
-| 5 | Gatilhos (container parado, memória) e "OK" do cartão Situação | Coletor parado, erros nos logs e DW no passo a passo; container parado, memória e "OK" faltam | Admin do Zabbix |
+| 1 | Painéis | **2D HUBBLE** (402) aplicado; 403, 404 e 405 esperam a revisão para serem apagados | Erick |
+| 2 | Painel 2D Lens (401) no estilo novo | Substituído pela aba Clientes do HUBBLE; o 401 virou "2D · Projetos" (do admin) | — |
+| 3 | Acesso ao repositório (privado) | `MatheusLarcher` já é colaborador (continua com o nome novo) | — |
+| 4 | Coletores (um por produto) | Passo a passo pronto (ADMIN-VPS187 1–3, ADMIN-VPS77 1 e 5) | Admins das VPS 187 e 77 |
+| 5 | Gatilhos | Erros nos logs e DW: feitos. Coletor parado: Erick, depois dos admins. Container parado, memória e "OK" do cartão: faltam | Erick / admin do Zabbix |
 | 6 | HTTPS do Zabbix e fechar a porta 6710 | Falta DNS e certificado | Admin da VPS 187 |
 | 7 | Documentação da API do Apura aberta na porta 6101 | Falta | Time do Apura / admin da VPS |
-| 8 | Sondas conferem só o código HTTP | Texto exigido por host no ADMIN-VPS187 (Metabase pendente) | Admin da VPS 187 |
-| 9 | Desligar o coletor antigo do Lens | No ADMIN-VPS187, passo 2 | Admin da VPS 187 |
-| 10 | VPS 77 (Price, MinIO, Metabase, Raptor…) | Passo a passo pronto (ADMIN-VPS77) | Admin da VPS 77 (passo 2.2 na 187) |
-| 11 | Reaplicar painéis, publicar o 2D Lens e trocar o endereço do Zabbix | Depois do 2, 4 e 6 | Erick |
-| 12 | Limpeza no repositório do Lens (coletor antigo, montar-painel, compose do Zabbix, docs) | Depois do 4 | Erick |
+| 8 | Sondas conferem só o código HTTP | Texto exigido por host no ADMIN-VPS187, passo 9 (Metabase pendente) | Admin da VPS 187 |
+| 9 | Desligar o coletor antigo do Lens | Conferido no ADMIN-VPS187, passo 2 | Admin da VPS 187 |
+| 10 | VPS 77 (Price, MinIO, Metabase, Raptor…) | Passo a passo pronto (ADMIN-VPS77); nada na 187 | Admin da VPS 77 |
+| 11 | Reaplicar o painel e trocar o endereço do Zabbix | Depois dos admins e do 6 | Erick |
+| 12 | Limpeza no repositório do Lens (coletor antigo, montar-painel, compose do Zabbix, docs) | Depois do 4. A marca já está no 2d-hubble | Erick |
 | 13 | Senha do MinIO e secret_key do Flask no repositório da Price | Avisar | Time da Price |
 | 14 | Métricas próprias do Apura (fila do worker, tarefas) | Próxima etapa | Time do Apura |
 
@@ -148,10 +199,15 @@ Price, MinIO, Metabase, Raptor, 578, Controle DARJ v2, Book Tevah e 2D Acessos r
 site. Próxima etapa: instalar o agente 2 do Zabbix com o plugin Docker na 77 (apontando para o Zabbix da 187) e, se
 fizer sentido, o coletor de logs. Será planejada à parte.
 
-> 02/12/2026: planejada. [ADMIN-VPS77.md](ADMIN-VPS77.md): agente 2 nativo com plugins Docker e PostgreSQL, portas
-> 10050/10051 liberadas só entre as duas VPS, host `vps-77`, banco DW em `pg-dw`, coletor dos 8 produtos e gatilhos.
+> 02/12/2026: planejada. [ADMIN-VPS77.md](ADMIN-VPS77.md): agente 2 nativo (passivo) com plugins Docker e PostgreSQL,
+> porta 10050 da 77 só para a 187 (nada muda na 187), hosts `vps-77` e `pg-dw` já cadastrados desativados, coletor dos 8
+> produtos. Os gatilhos de coletor parado da 77 são criados pelo Erick depois (script).
 
 ## 11. Do lado do Erick, depois do retorno da VPS
+
+> 02/12/2026: valem os comandos da seção "Depois dos admins" do [README](../README.md):
+> `zabbix-alertas-e-hosts.ps1 -Aplicar` e `painel-observabilidade.ps1 -Aplicar`. O `painel-apura.ps1` e o
+> `painel-lens.ps1` não são mais usados (incorporados ao 2D HUBBLE). O texto abaixo é o de 24/11.
 
 - Com os itens de log criados (ponto 4): `painel-observabilidade.ps1 -Aplicar` e `painel-apura.ps1 -Aplicar`, para as
   colunas de log de cada container aparecerem na tabela Logs.

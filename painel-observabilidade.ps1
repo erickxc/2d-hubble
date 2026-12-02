@@ -22,7 +22,8 @@ foreach ($k in @('Baixar XML', 'Virada')) { $PRODUTOS.Remove($k) }
 $ATIVOS = @('2D Hub', 'Alcance', 'Apura', 'Harmonização', 'Lens', 'Opti Web', 'Pregão', 'Evolution',
   'Price', 'Metabase', 'MinIO', 'Raptor', '578', 'Controle DARJ', 'Book Tevah', '2D Acessos')
 # O próprio Zabbix também roda em containers na 187 e entra na memória e CPU por produto (aba Servidores)
-$PRODUTOS['Zabbix'] = @{ sites = @(); containers = [ordered]@{ 'zabbix-2d-lens-zabbix-server-1' = 'Servidor'; 'zabbix-2d-lens-postgres-1' = 'Banco' }; filtro = 'zabbix-2d-lens-' }
+# (nomes conferidos na descoberta do Docker em 02/12/2026: zabbix-2d-zabbix-server-1, -web-1, -agent-1 e zabbix-2d-postgres-1)
+$PRODUTOS['Zabbix'] = @{ sites = @(); containers = [ordered]@{ 'zabbix-2d-zabbix-server-1' = 'Servidor'; 'zabbix-2d-zabbix-web-1' = 'Web'; 'zabbix-2d-postgres-1' = 'Banco' }; filtro = 'zabbix-2d-' }
 $VPS77 = 'vps-77'; $ZBX = 'Zabbix server'
 $GRUPOS_CLI = @('2D Lens · Clientes', '2D Apura · Clientes')
 $TELAS_LENS = @('Visão geral', 'SKUs', 'Produtos', 'Fabricantes', 'Acompanhamento', 'Configuração')
@@ -181,13 +182,16 @@ function Clientes {
 # Linux, como steal e iowait), memória e CPU por produto, a saúde do Zabbix e o banco DW (77) no período
 function Vps($h, $y) {
   $n = $hosts[$h].name
+  # Disco: na 187 o agente roda em container e vê a máquina em /hostfs (item do 2D · VPS); na 77 o agente está no
+  # sistema e o template Linux descobre a raiz "/"
+  $disco = @("$h|vfs.fs.size[/hostfs,pused]", "$h|vfs.fs.dependent.size[/,pused]" | Where-Object { $ids[$_] })[0]
   Faixa @(
     @{ rotulo = "Docker na $n"; chave = "$h|docker.ping"; regua = 'ligado'; SoRotulo = $true; corRotulo = $PAPEL; tamRotulo = 20 }
     @{ rotulo = "$n · containers parados"; chave = "$h|docker.containers.stopped"; regua = 'parados' }
     @{ rotulo = "$n · CPU em uso"; chave = "$h|system.cpu.util"; casas = 1; regua = 'cpuVps' }
     @{ rotulo = "$n · carga (5 min)"; chave = "$h|system.cpu.load[all,avg5]"; casas = 2; regua = 'carga' }
     @{ rotulo = "$n · memória disponível"; chave = "$h|vm.memory.size[pavailable]"; casas = 1; regua = 'memLivre' }
-    @{ rotulo = "$n · disco em uso"; chave = "$h|vfs.fs.size[/hostfs,pused]"; casas = 1; regua = 'disco' }) 0 $y 72 2
+    @{ rotulo = "$n · disco em uso"; chave = $disco; casas = 1; regua = 'disco' }) 0 $y 72 2
 }
 # Uma série por produto (soma dos containers dele), empilhadas: o topo da pilha é o total da VPS
 function PorProduto($sufixo) {
