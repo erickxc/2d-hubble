@@ -421,6 +421,31 @@ Depois de 5 minutos, em **Monitoramento → Web**, nenhum dos hosts da tabela po
 não encontrado". Se algum estiver, abra a URL no navegador: se o site está certo e o texto mudou, apague a macro
 `{$TEXTO}` desse host e anote o host no relatório.
 
+## 9.1 Marca do Zabbix: tela de login com a logo do 2D HUBBLE
+
+A marca do Zabbix (logos, rodapé e tema escuro da 2D) saiu do repositório do Lens e passou a ficar em
+`/PRODUCAO/2d-hubble/marca`. A tela de login agora mostra a logo do 2D HUBBLE e o rodapé diz "2D HUBBLE · Monitoramento
+da 2D Consultores". O menu lateral continua com a logo da 2D. Só o container web do Zabbix é recriado (segundos fora
+do ar, sem perder dado: o servidor e o banco não param).
+
+```sh
+# Pasta do docker-compose do Zabbix (hoje dentro do repositório do Lens, em monitoramento/)
+DIR=$(docker inspect zabbix-2d-zabbix-web-1 --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}')
+echo "$DIR"
+cp "$DIR/docker-compose.yml" "$DIR/docker-compose.yml.antes-hubble"
+# As três montagens da marca passam a apontar para o 2d-hubble (caminho absoluto)
+sed -i 's#- \./marca/brand.conf.php:#- /PRODUCAO/2d-hubble/marca/brand.conf.php:#; s#- \./marca:/usr/share/zabbix/rebranding#- /PRODUCAO/2d-hubble/marca:/usr/share/zabbix/rebranding#; s#- \./marca/tema-2d.css:#- /PRODUCAO/2d-hubble/marca/tema-2d.css:#' "$DIR/docker-compose.yml"
+grep -n '2d-hubble/marca' "$DIR/docker-compose.yml"     # precisa listar as 3 linhas
+cd "$DIR" && docker compose up -d --no-deps zabbix-web
+```
+
+Se o `grep` não listar as 3 linhas, volte o arquivo (`cp docker-compose.yml.antes-hubble docker-compose.yml`), não
+recrie o container e anote no relatório. Conferir: abrir `http://187.77.56.125:6710` numa janela anônima; a tela de
+login mostra a logo do HUBBLE e, depois de entrar, o tema escuro da 2D continua igual.
+
+Observação: o `docker-compose.yml` fica alterado dentro do repositório do Lens na VPS. Não dar `git checkout` nesse
+arquivo. Ele sai do repositório do Lens na limpeza já prevista (`docs/PENDENCIAS.md`, ponto 12).
+
 ## 10. Conferir depois de 30 minutos
 
 ```sh
