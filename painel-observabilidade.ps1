@@ -64,6 +64,15 @@ function Ancora($k) { @($principais | ForEach-Object { "$_|$k" } | Where-Object 
 
 # Grade de 72 colunas, 13 linhas (cabe numa tela 1080p com o seletor de período recolhido)
 
+# Logos publicadas no KB (repositório kb-2d, public/marca/zabbix). Com $ref, o widget segue o navegador e a URL usa
+# {HOST.HOST}: cada produto tem o arquivo com o nome do host dele (2d-apura.svg...), e o painel mostra a do clicado.
+$MARCA = 'https://kb-2d.vercel.app/marca/zabbix'
+function Logo($arquivo, $x, $y, $w, $h, $ref = $null) {
+  $fs = @((f 1 'url' "$MARCA/$arquivo"))
+  if ($ref) { $fs += (f 1 'override_hostid._reference' "$ref._hostid") }
+  @{ type = 'url'; name = 'Logo'; x = $x; y = $y; width = $w; height = $h; view_mode = 1; fields = $fs }
+}
+
 # Aba "Agora": o que está com problema agora?
 function Agora {
   $series = @(); $colunas = @(); $i = 0
@@ -74,9 +83,13 @@ function Agora {
   # Linhas 0-5 (ou a altura toda, enquanto o coletor não manda os erros): banco DW numa faixa de uma linha (só quando o
   # item existe; o fundo fica vermelho quando a 187 não alcança o banco) e os problemas abertos
   $h = if ($series.Count -or $colunas.Count) { 6 } else { 13 }
-  $w = @(); $y = 0
-  if ($DW) { $w += (Cartao 'Banco DW (77)' $DW 0 0 72 1 0 'ligado' -SoRotulo -corRotulo $PAPEL -tamRotulo 20); $y = 1 }
-  $w += (Problemas 'Problemas abertos' $hostidsProblemas $null 0 $y 72 ($h - $y) 3)
+  # Faixa do topo (linhas 0-1): logo do HUBBLE, banco DW (quando o item existe) e a contagem de problemas por gravidade
+  $w = @((Logo 'hubble.svg' 0 0 16 2)); $x = 16
+  if ($DW) { $w += (Cartao 'Banco DW (77)' $DW 16 0 16 2 0 'ligado' -SoRotulo -corRotulo $PAPEL -tamRotulo 20); $x = 32 }
+  $sev = @((f 0 'show_type' 1), (f 0 'layout' 0)); $k = 0   # 1 = só os totais por gravidade (não uma linha por grupo)
+  foreach ($hid in $hostidsProblemas) { $sev += (f 3 "hostids.$k" $hid); $k++ }
+  $w += @{ type = 'problemsbysv'; name = 'Problemas por gravidade'; x = $x; y = 0; width = 72 - $x; height = 2; view_mode = 0; fields = $sev }
+  $w += (Problemas 'Problemas abertos' $hostidsProblemas $null 0 2 72 ($h - 2) 3)
   # Linhas 6-12: erros nos logs (soma por hora) e as últimas linhas de erro, uma coluna por produto
   $larg = if ($series.Count -and $colunas.Count) { 36 } else { 72 }
   if ($series.Count) { $w += (Grafico 'Erros nos logs por produto (por hora)' $series 0 6 $larg 7) }
@@ -95,7 +108,8 @@ function Produtos {
   $R = 'PRODS'
   $nav = @((f 1 'reference' $R)); $k = 0
   foreach ($s in $principais) { $nav += (f 1 "hosts.$k" $hosts[$s].name); $k++ }
-  $w = @(@{ type = 'hostnavigator'; name = 'Produtos'; x = 0; y = 0; width = 16; height = 13; view_mode = 0; fields = $nav })
+  # À esquerda: a logo do produto clicado (segue o navegador) em cima da lista
+  $w = @((Logo '{HOST.HOST}.svg' 0 0 16 2 $R), @{ type = 'hostnavigator'; name = 'Produtos'; x = 0; y = 2; width = 16; height = 11; view_mode = 0; fields = $nav })
   # Âncora dos cartões do site: o primeiro produto que tem as quatro chaves padrão
   $b = @($principais | Where-Object { $s = $_; @('site.codigo', 'site.tempo', 'web.test.fail[Site]', 'tls.dias' | Where-Object { -not $ids["$s|$_"] }).Count -eq 0 })[0]
   if (-not $b) { throw 'nenhum produto com site.codigo, site.tempo, web.test.fail[Site] e tls.dias para ancorar o detalhe' }
@@ -155,7 +169,7 @@ function Clientes {
   # O navegador lista os grupos que existem; os gráficos seguem o cliente clicado pelo nome do item (o mesmo no Lens e no Apura)
   $nav = @((f 1 'reference' $R), (f 0 'group_by.0.attribute' 0)); $k = 0
   foreach ($g in $GRUPOS_CLI) { if ($grupos[$g]) { $nav += (f 2 "groupids.$k" $grupos[$g]); $k++ } }
-  $w = @(@{ type = 'hostnavigator'; name = 'Clientes'; x = 0; y = 0; width = 16; height = 13; view_mode = 0; fields = $nav }) + $w
+  $w = @((Logo 'hubble.svg' 0 0 16 2), @{ type = 'hostnavigator'; name = 'Clientes'; x = 0; y = 2; width = 16; height = 11; view_mode = 0; fields = $nav }) + $w
   $nome = $hosts[$ancoras[0]].name; $nota = 'APDEX dos usuários (nota por requisição)'
   $w += (Grafico 'Requisições por hora' @(@{ host = $nome; item = $nota; cor = $AZUL; rotulo = 'Requisições'; agg = 4; intervalo = '1h' }) 16 $y 28 (13 - $y) -ref $R)
   $w += (Grafico 'APDEX (média de 15 min)' @(@{ host = $nome; item = $nota; cor = $SINAL; rotulo = 'APDEX'; intervalo = '15m' }) 44 $y 28 (13 - $y) -ref $R)
