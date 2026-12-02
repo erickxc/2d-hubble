@@ -55,6 +55,7 @@ Enquanto os admins não rodam os scripts, algumas partes do painel ficam vazias:
 | `docs/ADMIN-VPS187.md` | Passo a passo do admin da 187 | Admin da 187 |
 | `docs/ADMIN-VPS77.md` | Passo a passo do admin da 77 | Admin da 77 |
 | `docs/PENDENCIAS.md` | O que falta, quem faz e como conferir | Leitura |
+| `docs/API-AVISOS.md` | Como montar um sistema de avisos (WhatsApp, e-mail, Teams) lendo os alertas pela API do Zabbix: rotas, campos, regras para não avisar duas vezes e exemplo em Python testado | Leitura |
 | `docs/ESTUDO-PRODUTOS.md`, `docs/VALIDACAO-2026-11-25.md`, `docs/MIGRAR-BANCO-ZABBIX.md` | Estudos e registros anteriores | Leitura |
 | `docs/INSTALAR-COLETORES-VPS187.md` | Instalação de 24/11, **substituída** pelo ADMIN-VPS187 | Histórico |
 
