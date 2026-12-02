@@ -49,7 +49,9 @@ def ler(msg: str):
     m = COMBINED.match(msg)
     if m:
         ip, caminho, status, agente, xff, tempo = m.groups()
-        if "Zabbix" in agente:
+        # Sondas e checagens automáticas não são uso: a sonda do Zabbix e o healthcheck por curl/wget (a Harmonização
+        # tinha ~2 por minuto de "curl/8.x" em 127.0.0.1, que inflavam requisições e visitas)
+        if "Zabbix" in agente or agente.lower().startswith(("curl/", "wget/")):
             return None
         if xff and xff != "-":
             ip = xff.split(",")[0].strip()
