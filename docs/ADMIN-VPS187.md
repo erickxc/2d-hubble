@@ -207,6 +207,9 @@ O script `zabbix-alertas-e-hosts.ps1` já fez tudo isto pela API:
 ## 6. Não tocar
 
 - **Containers de produto**: não parar, não reiniciar, não recriar. O script não mexe neles.
+- **Baixar XML e Virada continuam funcionando normalmente.** Sai só o **monitoramento** deles: o coletor de logs, os
+  alertas, a sonda e os itens no Zabbix. Os containers, as rotinas e as linhas de cron do próprio produto, como as
+  automações do Baixar XML, não são tocados nem conferidos.
 - **Repositório do Lens** (`/PRODUCAO/2d-lens`): não dar `git checkout`, `git stash`, `git reset` nem `git clean` por
   causa do arquivo extra do compose. Ele não faz parte do repositório do Lens.
 - **`/PRODUCAO/2d-lens-monitor`**: não apagar `zabbix-token.txt`, `ultimo.txt`, `estado-*.json` nem `pendentes-*.json`.

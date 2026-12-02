@@ -122,7 +122,9 @@ EOF
   } | grep -v '^$' | crontab -
   NOVO=$(crontab -l)
   [ "$(grep -c 'coletor.py' <<<"$NOVO")" = 8 ] && ok "8 coletores no cron" || falha "o cron não ficou com 8 coletores"
-  grep -q -e observabilidade-2d -e baixar -e virada -e coletor-logs-docker <<<"$NOVO" && falha "sobrou linha antiga no cron: $(grep -n -e observabilidade-2d -e baixar -e virada -e coletor-logs-docker <<<"$NOVO" | tr '\n' ' ')"
+  # só as linhas de coletor (monitoramento); rotinas do próprio Baixar XML ou da Virada no cron não são tocadas nem conferidas
+  VELHA=$(grep 'coletor' <<<"$NOVO" | grep -e observabilidade-2d -e baixar -e virada -e coletor-logs-docker)
+  [ -z "$VELHA" ] || falha "sobrou linha antiga de coletor no cron: $(tr '\n' ' ' <<<"$VELHA")"
 fi
 
 # ---------------------------------------------------------------------------------------------------------------------

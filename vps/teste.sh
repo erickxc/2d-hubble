@@ -94,7 +94,7 @@ cp -r "$AQUI"/coletor.py "$AQUI"/lens.py "$AQUI"/apura.py "$AQUI"/uso.py "$AQUI"
 echo token-de-teste > "$TESTE/estado187/zabbix-token.txt"
 printf '%s\n' '0 3 * * * /root/backup.sh' \
   '*/2 * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py lens >> /x.log 2>&1' \
-  '*/30 * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py baixar-xml >> /x.log 2>&1' > "$TESTE/crontab"
+  '*/30 * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py baixar-xml >> /x.log 2>&1'   '0 * * * * cd /PRODUCAO/baixar-xml && ./automacao-pendentes.sh' > "$TESTE/crontab"
 E187=(env REPO="$TESTE/2d-hubble" ANTIGO="$ANT" ESTADO="$TESTE/estado187")
 
 "${E187[@]}" bash "$ANT/vps/instalar-187.sh" --conferir > "$TESTE/c187.txt" 2>&1
@@ -107,7 +107,7 @@ mkdir -p "$TESTE/run/vps"; cp "$ANT/vps/instalar-187.sh" "$TESTE/run/vps/"
 "${E187[@]}" bash "$TESTE/run/vps/instalar-187.sh" > "$TESTE/i187.txt" 2>&1
 confere "instalação da 187 terminou em '187 ok'" "grep -q '^187 ok' '$TESTE/i187.txt'"
 confere "pasta movida para 2d-hubble" "[ -d '$TESTE/2d-hubble' ] && [ ! -e '$ANT' ]"
-confere "cron: 8 coletores, sem linha antiga, backup mantido" "[ \$(grep -c coletor.py '$TESTE/crontab') = 8 ] && ! grep -q -e observabilidade -e baixar '$TESTE/crontab' && grep -q backup.sh '$TESTE/crontab'"
+confere "cron: 8 coletores, sem linha antiga; backup e rotina do próprio Baixar XML mantidos" "[ \$(grep -c coletor.py '$TESTE/crontab') = 8 ] && ! grep -q -e observabilidade -e 'coletor.py baixar' '$TESTE/crontab' && grep -q backup.sh '$TESTE/crontab' && grep -q automacao-pendentes.sh '$TESTE/crontab'"
 confere "arquivo extra do compose com pid, rede e marca" "grep -q '\"pid\": \"host\"' '$TESTE/zbx/docker-compose.override.yml' && grep -q '2d-hub_default' '$TESTE/zbx/docker-compose.override.yml' && grep -q '2d-hubble/marca:/usr/share/zabbix/rebranding' '$TESTE/zbx/docker-compose.override.yml'"
 confere "recriou só agente e web, sem dependências" "grep -q -- '--no-deps zabbix-agent zabbix-web' '$TESTE/est-docker/up'"
 confere "usuário zbx_monitor nos dois bancos" "grep -q 'GRANT pg_monitor' '$TESTE/est-docker/sql-2d-hub-postgres-1.txt' && grep -q 'GRANT pg_monitor' '$TESTE/est-docker/sql-zabbix-2d-postgres-1.txt'"
