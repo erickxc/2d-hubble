@@ -22,10 +22,10 @@ Zabbix: `http://187.77.56.125:6710` (dentro da VPS: `http://127.0.0.1:8080`). Re
 **Revisão dos passos a passo.** Mudanças feitas antes de mandar aos admins:
 
 - **Risco de criar um segundo Zabbix.** Os comandos de `docker compose` não informavam o projeto. Rodados na pasta do
-  Lens, criariam um Zabbix novo e vazio. Agora usam `-p` e `-f` lidos do próprio container (ADMIN-VPS187, passo 5).
+  Lens, criariam um Zabbix novo e vazio. Agora o `vps/instalar-187.sh` usa `-p` e `-f` lidos do próprio container.
 - **Template Linux no `vps-187`.** A versão anterior mandava apagar CPU, carga e memória do template 2D · VPS para
   vincular o Linux ao `vps-187`. Isso perderia o histórico e quebraria os painéis. Não é mais necessário: o host
-  `Zabbix server` já tem o Linux, pelo mesmo agente. Agora só se ajustam os discos e a rede dele (ADMIN-VPS187, 6.1).
+  `Zabbix server` já tem o Linux, pelo mesmo agente. Os discos e a rede dele foram ajustados pela API.
 - **`iptables-persistent`.** Saiu dos dois documentos: no Ubuntu, instalar esse pacote desinstala o `ufw`. A porta
   10051 da 187 não é mais aberta.
 - **Valor com barra vertical.** O filtro de containers do Docker estava numa tabela, escrito com `\|`. Copiado como
@@ -33,13 +33,30 @@ Zabbix: `http://187.77.56.125:6710` (dentro da VPS: `http://127.0.0.1:8080`). Re
 - **Alertas de coletor parado.** Saíram das mãos dos admins: o Erick cria com `zabbix-alertas-e-hosts.ps1 -Aplicar`
   depois do relatório. O script cria os que faltam (Evolution e os 8 da 77) e corrige o prazo da Harmonização para
   15 min.
-- **Logo do HUBBLE no login.** Entra no mesmo passo da recriação do agente (ADMIN-VPS187, passo 5.3). O web é
+- **Logo do HUBBLE no login.** Entra no mesmo passo da recriação do agente (passo 5 do `vps/instalar-187.sh`). O web é
   recriado com o projeto certo.
+
+**Segunda rodada (02/12, "o admin só faz o mínimo"):**
+
+- **Feito pela API.** Tudo o que era tela do Zabbix no passo a passo foi feito pelo `zabbix-alertas-e-hosts.ps1`:
+  - hosts `pg-2d-hub` e `pg-zabbix`, desativados;
+  - discos e rede do `Zabbix server`;
+  - 142 itens de imagem apagados e a descoberta de imagens desligada;
+  - Baixar XML e Virada fora da descoberta, os alertas deles apagados e o host desativado;
+  - texto obrigatório em 20 sondas: 19 passam; o Metabase está fora do ar.
+- **Na VPS, um script por máquina.** Cada script roda primeiro com `--conferir`, que não altera nada:
+  - `vps/instalar-187.sh`: repositório, cron, coletores, usuário nos bancos, arquivo extra do compose (pid, rede e
+    logo do login), senha no Zabbix e conferência do Ping;
+  - `vps/instalar-77.sh`: agente, ufw, usuário no DW, ativar os hosts, coletores e cron.
+- **O compose do Lens não é mais editado.** Os ajustes do Zabbix vão num arquivo extra (`docker-compose.override.yml`)
+  que o Docker junta ao original.
+- **Teste sem VPS.** `vps/teste.sh` testa os dois scripts com tudo simulado: 21 de 21 conferências ok.
 
 **Falta, por ordem:**
 
-1. **Admin da 187:** [ADMIN-VPS187.md](ADMIN-VPS187.md).
-2. **Admin da 77:** [ADMIN-VPS77.md](ADMIN-VPS77.md). Não depende do 1; pode ser em paralelo.
+1. **Admin da 187:** validar e rodar `vps/instalar-187.sh` ([ADMIN-VPS187.md](ADMIN-VPS187.md)).
+2. **Admin da 77:** validar e rodar `vps/instalar-77.sh` ([ADMIN-VPS77.md](ADMIN-VPS77.md)). Não depende do 1; pode ser
+   em paralelo.
 3. **Erick, depois dos relatórios:**
    - rodar `zabbix-alertas-e-hosts.ps1 -Aplicar` e depois `painel-observabilidade.ps1 -Aplicar`;
    - conferir no painel: erros, uso, VPS 77 e o login com a logo;
@@ -70,8 +87,8 @@ Resumo dos pontos (a numeração é a de 24/11; o detalhe de cada um está abaix
 | 5 | Gatilhos | Erros nos logs e DW: feitos. Coletor parado: Erick, depois dos admins. Container parado, memória e "OK" do cartão: faltam | Erick / admin do Zabbix |
 | 6 | HTTPS do Zabbix e fechar a porta 6710 | Falta DNS e certificado | Admin da VPS 187 |
 | 7 | Documentação da API do Apura aberta na porta 6101 | Falta | Time do Apura / admin da VPS |
-| 8 | Sondas conferem só o código HTTP | Texto exigido por host no ADMIN-VPS187, passo 9 (Metabase pendente) | Admin da VPS 187 |
-| 9 | Desligar o coletor antigo do Lens | Conferido no ADMIN-VPS187, passo 2 | Admin da VPS 187 |
+| 8 | Sondas conferem só o código HTTP | Feito pela API em 02/12: texto exigido em 20 sites; Metabase pendente (fora do ar) | — |
+| 9 | Desligar o coletor antigo do Lens | O `vps/instalar-187.sh` tira do cron, se ainda estiver lá (passo 2) | Admin da VPS 187 |
 | 10 | VPS 77 (Price, MinIO, Metabase, Raptor…) | Passo a passo pronto (ADMIN-VPS77); nada na 187 | Admin da VPS 77 |
 | 11 | Reaplicar o painel e trocar o endereço do Zabbix | Depois dos admins e do 6 | Erick |
 | 12 | Limpeza no repositório do Lens (coletor antigo, montar-painel, compose do Zabbix, docs) | Depois do 4. A marca já está no 2d-hubble | Erick |

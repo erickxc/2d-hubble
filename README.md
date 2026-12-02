@@ -21,17 +21,18 @@ Este repositório é separado do Lens: aqui fica só o que é monitoramento. At�
 | Painel 2D HUBBLE (4 abas: Agora, Produtos, Clientes, Servidores) | Aplicado no Zabbix |
 | Alertas de erros nos logs (16 produtos) e de banco DW fora do alcance | Criados no Zabbix (pela API) |
 | CPU e memória por produto (`produto.cpu`, `produto.memoria`) dos 8 produtos da 187 | Criados e calculando |
-| Hosts `vps-77` e `pg-dw` | Cadastrados **desativados**; o admin da 77 ativa |
-| Coletor novo na VPS 187 (8 produtos, Evolution, Harmonização a cada 5 min) | **Falta o admin**: [docs/ADMIN-VPS187.md](docs/ADMIN-VPS187.md) |
-| Bancos PostgreSQL do 2D Hub e do Zabbix, imagens do Docker, sondas com texto, logo no login | **Falta o admin**: mesmo documento |
-| Agente, banco DW e coletores da VPS 77 | **Falta o admin**: [docs/ADMIN-VPS77.md](docs/ADMIN-VPS77.md) |
-| Alertas de coletor parado (Evolution, Harmonização em 15 min, os 8 da 77) | O Erick cria **depois** dos admins (ver "Depois dos admins") |
+| Hosts `vps-77`, `pg-dw`, `pg-2d-hub`, `pg-zabbix` | Cadastrados **desativados**; os scripts da VPS gravam a senha do banco e ativam |
+| Imagens do Docker (142 itens "não suportado"), Baixar XML e Virada, discos e rede do host `Zabbix server` | Feito pela API |
+| Sondas com texto obrigatório (20 sites) | Feito pela API; 19 passam, o Metabase está fora do ar desde 01/12 |
+| Coletor novo, bancos, compose e logo do login na VPS 187 | **Falta o admin rodar** `vps/instalar-187.sh` ([docs/ADMIN-VPS187.md](docs/ADMIN-VPS187.md)) |
+| Agente, banco DW e coletores da VPS 77 | **Falta o admin rodar** `vps/instalar-77.sh` ([docs/ADMIN-VPS77.md](docs/ADMIN-VPS77.md)) |
+| Alertas de coletor parado (Evolution, Harmonização em 15 min, os 8 da 77) e limpeza dos itens do Baixar XML | O Erick roda o script de configuração **depois** dos admins (ver "Depois dos admins") |
 
-Enquanto os admins não rodam os documentos, algumas partes do painel ficam vazias:
+Enquanto os admins não rodam os scripts, algumas partes do painel ficam vazias:
 
 - **Linhas de erro dos logs e uso (visitas, requisições):** dependem do coletor novo na 187.
 - **CPU e memória dos produtos da 77:** dependem do agente na 77.
-- **Logo do HUBBLE no login:** depende do passo 5 do ADMIN-VPS187.
+- **Logo do HUBBLE no login:** depende do passo 5 do `instalar-187.sh`.
 
 ## Arquivos
 
@@ -39,7 +40,10 @@ Enquanto os admins não rodam os documentos, algumas partes do painel ficam vazi
 |---|---|---|
 | `painel-observabilidade.ps1` | Monta o painel **2D HUBBLE** pela API. Sem parâmetro só lê o Zabbix e grava `painel-observabilidade.json`; com `-Aplicar` grava o painel | Windows (PowerShell 5.1) ou `pwsh`, com o token do painel |
 | `comum.ps1` | Partes comuns: endereço da API, lista de produtos (`$PRODUTOS`), paleta, réguas de cor, cartões, gráficos, tela de usabilidade | Carregado pelo painel |
-| `zabbix-alertas-e-hosts.ps1` | Cria itens e alertas (erros nos logs, banco DW, coletor parado) e os hosts `vps-77` e `pg-dw`. Pode rodar de novo: só cria o que falta e corrige o prazo dos alertas de coletor parado. Sem `-Aplicar` só lista | Windows, com o token **de admin** |
+| `zabbix-alertas-e-hosts.ps1` | **Configuração do Zabbix pela API**: tudo o que não precisa de comando na VPS. Faz o seguinte: itens e alertas (erros nos logs, banco DW, coletor parado); hosts `vps-77`, `pg-dw`, `pg-2d-hub` e `pg-zabbix`, desativados; discos e rede do host `Zabbix server`; limpeza das imagens do Docker; Baixar XML e Virada fora; sondas com texto obrigatório. Pode rodar de novo: só cria o que falta e corrige o que está diferente. As partes que dependem do coletor novo entram sozinhas quando ele já roda. Sem `-Aplicar` só lista | Windows, com o token **de admin** |
+| `vps/instalar-187.sh`, `vps/instalar-77.sh` | **Instaladores de cada VPS**: o admin roda um por VPS. Primeiro com `--conferir`, que só confere e não altera nada; depois sem ele, para instalar. Explicação passo a passo em `docs/ADMIN-VPS187.md` e `docs/ADMIN-VPS77.md` | VPS 187 / VPS 77, como root |
+| `vps/ajudante.py` | Partes dos instaladores em Python: senha dos bancos no Zabbix (texto secreto, pela entrada, nunca na linha de comando), ativar host, esperar o Ping e o agente, montar o arquivo extra do compose do Zabbix. Teste: `python3 vps/ajudante.py --teste` | VPS |
+| `vps/teste.sh` | Teste dos dois instaladores de ponta a ponta, com docker, cron, agente e API do Zabbix simulados (o `docker compose config` é o real). Confere a conferência, a instalação, rodar duas vezes, a senha fora do registro e o cron. Não toca em VPS | Qualquer máquina com Docker (CLI) e Python |
 | `coletor.py` | Os coletores, um por produto, sobre o mesmo motor: `python3 coletor.py <produto>`. `--teste` roda os testes com um Zabbix simulado | VPS 187 e VPS 77, no cron |
 | `lens.py` | Métricas próprias do Lens (APDEX, telas, uso por cliente, dados), usadas por `coletor.py lens` | VPS 187 |
 | `apura.py` | Métricas próprias do Apura (APDEX e telas por cliente, worker/ERP por grupo), usadas por `coletor.py apura` | VPS 187 |
@@ -213,12 +217,14 @@ Quando os admins mandarem o relatório, o Erick roda, no Windows, nesta pasta:
 
 ```powershell
 powershell -File zabbix-alertas-e-hosts.ps1            # confere o que vai criar ou corrigir
-powershell -File zabbix-alertas-e-hosts.ps1 -Aplicar   # cria os alertas de coletor parado (Evolution e os 8 da 77) e põe a Harmonização em 15 min
-powershell -File painel-observabilidade.ps1 -Aplicar   # refaz o painel: entram as tabelas de erro, o uso e a VPS 77
+powershell -File zabbix-alertas-e-hosts.ps1 -Aplicar   # alertas de coletor parado (Evolution e os 8 da 77), Harmonização em 15 min, itens do Baixar XML apagados
+powershell -File painel-observabilidade.ps1 -Aplicar   # refaz o painel: entram as tabelas de erro, o uso, a VPS 77 e o disco dela
 ```
 
-O script de alertas precisa do cron novo já rodando nas duas VPS. Antes disso, o prazo de 15 minutos da Harmonização
-abriria alerta à toa, porque o cron antigo dela era de 30 em 30 minutos.
+**Pode rodar a qualquer hora.** O script de configuração só mexe nos alertas de coletor parado e nos itens do Baixar
+XML da 187 quando o coletor novo já roda lá; ele sabe porque o item `app.log.rodada["evolution"]` passa a existir.
+Antes disso, o prazo de 15 minutos da Harmonização abriria alerta à toa, porque o cron antigo dela era de 30 em 30
+minutos. Os da 77 nascem quando o coletor de cada produto já criou o item.
 
 ## Refazer o painel
 

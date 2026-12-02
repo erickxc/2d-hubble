@@ -1,11 +1,19 @@
-﻿# Cria no Zabbix da VPS 187 (com a chave de admin) os alertas e os cadastros que não dependem de mexer na VPS:
-#  - itens que o coletor.py preenche (app.log.erros nos hosts dos produtos, dw.conexao no vps-187), para os gatilhos
-#    poderem existir antes de o coletor novo rodar; o coletor acha os itens pela chave e não cria de novo;
-#  - gatilhos: banco DW fora do alcance (Alta), muitos erros nos logs por produto (Média), coletor parado por produto
-#    das VPS 187 e 77 (Média; cria quando o item existe e corrige o prazo de um que já existe);
-#  - hosts vps-77 e pg-dw, criados DESATIVADOS: com eles ativos e sem agente na 77, o Zabbix abriria problema de
-#    "agente indisponível". O admin da 77 ativa os dois no ADMIN-VPS77 (passo 4).
-# Sem -Aplicar só lista o que faria. Pode rodar de novo: o que já existe fica como está.
+﻿# Configuração do Zabbix da VPS 187 pela API, com a chave de admin. Faz tudo o que NÃO precisa de comando na VPS, para o
+# admin só rodar os scripts vps/instalar-187.sh e vps/instalar-77.sh. Pode rodar quantas vezes quiser: só cria o que
+# falta e só corrige o que está diferente. Sem -Aplicar só lista o que faria.
+#  1-2. itens que o coletor.py preenche (app.log.erros nos 16 produtos, dw.conexao no vps-187), para os alertas poderem
+#       existir antes do coletor novo (ele acha os itens pela chave e não cria de novo), e os alertas "Banco DW fora do
+#       alcance" (Alta) e "Muitos erros nos logs" (Média);
+#  3.   "Coletor de logs parado" (Média) por produto das VPS 187 e 77: nasce quando o coletor já criou o item. Os da 187
+#       só mudam (Evolution entra, Harmonização vai para 15m) quando o coletor NOVO já roda, isto é, quando existe
+#       app.log.rodada["evolution"] (o cron antigo não tem Evolution);
+#  4.   hosts vps-77 e pg-dw (VPS 77), pg-2d-hub e pg-zabbix (bancos da 187), criados DESATIVADOS: ativos e sem agente ou
+#       sem senha, abririam alerta à toa. Os scripts da VPS gravam a senha do banco e ativam;
+#  5.   host "Zabbix server" (template Linux, mesmo agente do vps-187): discos só em /hostfs, sem descoberta de rede;
+#  6.   Docker: descoberta de imagens zerada e desligada (eram ~140 itens "não suportado"); Baixar XML e Virada fora da
+#       descoberta de containers; os alertas "Container parado" deles apagados; host 2d-baixar-xml desativado; os itens
+#       de log do coletor do Baixar XML apagados quando o coletor novo já roda;
+#  7.   sondas: texto obrigatório por site (macro {$TEXTO}, conferido na página real em 02/12/2026).
 param([switch]$Aplicar, [string]$Token = "$env:LOCALAPPDATA\2d-lens-monitor\zabbix-token-admin.txt")
 $ErrorActionPreference = 'Stop'
 $api = 'http://187.77.56.125:6710/api_jsonrpc.php'
@@ -30,7 +38,8 @@ $RODADA = [ordered]@{
   'vps-77'  = [ordered]@{ price = '15m'; metabase = '90m'; minio = '90m'; raptor = '90m'; p578 = '90m'; darj = '90m'; 'book-tevah' = '90m'; acessos = '90m' }
 }
 
-$hs = @{}; foreach ($h in (Zabbix 'host.get' @{ filter = @{ host = @($PRODUTOS + 'vps-187' + 'vps-77' + 'pg-dw') }; output = @('hostid', 'host') })) { $hs[$h.host] = $h.hostid }
+$EXTRAS = 'vps-187', 'vps-77', 'pg-dw', 'pg-2d-hub', 'pg-zabbix', 'Zabbix server', '2d-baixar-xml'
+$hs = @{}; $st = @{}; foreach ($h in (Zabbix 'host.get' @{ filter = @{ host = @($PRODUTOS + $EXTRAS) }; output = @('hostid', 'host', 'status') })) { $hs[$h.host] = $h.hostid; $st[$h.host] = $h.status }
 $faltam = @($PRODUTOS + 'vps-187' | Where-Object { -not $hs[$_] }); if ($faltam) { throw "hosts não encontrados: $($faltam -join ', ')" }
 $itens = @{}; foreach ($i in (Zabbix 'item.get' @{ hostids = @($hs.Values); output = @('key_'); selectHosts = @('host'); search = @{ key_ = @('app.log', 'dw.conexao') }; searchByAny = $true })) { $itens["$($i.hosts[0].host)|$($i.key_)"] = 1 }
 $gats = @{}; foreach ($t in (Zabbix 'trigger.get' @{ hostids = @($hs.Values); output = @('triggerid', 'description', 'expression'); expandExpression = $true; selectFunctions = 'extend'; selectItems = @('key_'); selectHosts = @('host') })) { foreach ($i in $t.items) { $gats["$($t.hosts[0].host)|$($i.key_)"] += @($t) } }
@@ -57,9 +66,13 @@ foreach ($p in $PRODUTOS) { Item $p 'app.log.erros' 'Linhas de erro nos logs (po
 if ($Aplicar) { foreach ($i in (Zabbix 'item.get' @{ hostids = @($hs.Values); output = @('key_'); selectHosts = @('host'); search = @{ key_ = @('app.log', 'dw.conexao') }; searchByAny = $true })) { $itens["$($i.hosts[0].host)|$($i.key_)"] = 1 } }
 Gatilho 'vps-187' 'dw.conexao' 'Banco DW (77) fora do alcance da VPS 187' 'max(/vps-187/dw.conexao,#2)=0' 4
 foreach ($p in $PRODUTOS) { Gatilho $p 'app.log.erros' 'Muitos erros nos logs: {HOST.NAME}' "sum(/$p/app.log.erros,30m)>=10" 3 }
-# 3. Coletor parado (itens já existem: o coletor de cada produto os criou)
+# 3. Coletor parado (o coletor de cada produto cria o item na primeira rodada). Na 187 o cron antigo roda até o
+# instalar-187.sh: só mexe quando o coletor novo já mandou a rodada do Evolution
+$novo187 = [bool]$itens['vps-187|app.log.rodada["evolution"]']
+if (-not $novo187) { 'coletor novo ainda não roda na 187: alertas de coletor parado da 187 ficam como estão' }
 foreach ($v in $RODADA.GetEnumerator()) {
   if (-not $hs[$v.Key]) { "sem o host $($v.Key): gatilhos de coletor parado dele ficam para depois"; continue }
+  if ($v.Key -eq 'vps-187' -and -not $novo187) { continue }
   foreach ($e in $v.Value.GetEnumerator()) {
     $k = "app.log.rodada[`"$($e.Key)`"]"
     if (-not $itens["$($v.Key)|$k"]) { "sem o item $k no $($v.Key): gatilho fica para depois (o coletor ainda não rodou)"; continue }
@@ -87,5 +100,79 @@ if ($hs['pg-dw']) { 'já existe: host pg-dw' } else {
   Criar 'host pg-dw (desativado)' 'host.create' @{ host = 'pg-dw'; name = 'Banco DW (77)'; status = 1; groups = @(@{ groupid = $grupo }); interfaces = $if
     templates = @(@{ templateid = $tpl['PostgreSQL by Zabbix agent 2'] })
     macros = @(@{ macro = '{$PG.CONNSTRING.AGENT2}'; value = 'tcp://localhost:54320' }, @{ macro = '{$PG.USER}'; value = 'zbx_monitor' })
-    description = 'Criado desativado em 02/12/2026; falta a macro secreta {$PG.PASSWORD} e ativar (docs/ADMIN-VPS77.md, 3.4)' }
+    description = 'Criado desativado em 02/12/2026. vps/instalar-77.sh cria o usuário zbx_monitor no DW, grava a macro secreta {$PG.PASSWORD} e ativa.' }
+}
+$ifAgente187 = @(@{ type = 1; main = 1; useip = 0; ip = ''; dns = 'zabbix-agent'; port = '10050' })   # o mesmo agente do vps-187
+foreach ($b in @(@{ h = 'pg-2d-hub'; n = 'Banco 2D Hub (187)'; c = '2d-hub-postgres-1' }, @{ h = 'pg-zabbix'; n = 'Banco do Zabbix (187)'; c = 'zabbix-2d-postgres-1' })) {
+  if ($hs[$b.h]) { "já existe: host $($b.h)"; continue }
+  Criar "host $($b.h) (desativado)" 'host.create' @{ host = $b.h; name = $b.n; status = 1; groups = @(@{ groupid = $grupo }); interfaces = $ifAgente187
+    templates = @(@{ templateid = $tpl['PostgreSQL by Zabbix agent 2'] })
+    macros = @(@{ macro = '{$PG.CONNSTRING.AGENT2}'; value = "tcp://$($b.c):5432" }, @{ macro = '{$PG.USER}'; value = 'zbx_monitor' })
+    description = "Criado desativado em 02/12/2026. vps/instalar-187.sh cria o usuário zbx_monitor no container $($b.c), grava a macro secreta {`$PG.PASSWORD} e ativa." }
+}
+
+function Feito($sim, $nao) { if ($Aplicar) { $sim } else { $nao } }
+# Macro de host ou de template: cria ou corrige o valor
+function Macro($hostid, $onde, $macro, $valor) {
+  $m = @(Zabbix 'usermacro.get' @{ hostids = @($hostid); filter = @{ macro = $macro }; output = @('hostmacroid', 'value') })[0]
+  if ($m -and $m.value -eq $valor) { return }
+  if ($m) { if ($Aplicar) { Zabbix 'usermacro.update' @{ hostmacroid = $m.hostmacroid; value = $valor } | Out-Null }; "$(Feito 'corrigido' 'corrigiria'): $macro em $onde = '$valor'" }
+  else { Criar "$macro em $onde = '$valor'" 'usermacro.create' @{ hostid = $hostid; macro = $macro; value = $valor } }
+}
+function Regra($hostid, $chave) { @(Zabbix 'discoveryrule.get' @{ hostids = @($hostid); filter = @{ key_ = $chave }; output = @('itemid', 'status', 'lifetime_type') })[0] }
+function Desligar($r, $onde) { if ($r -and $r.status -eq '0') { if ($Aplicar) { Zabbix 'discoveryrule.update' @{ itemid = $r.itemid; status = 1 } | Out-Null }; "$(Feito 'desativado' 'desativaria'): $onde" } }
+
+# 5. Host "Zabbix server": o agente em container vê a máquina em /hostfs; /etc/hosts, /etc/hostname e /etc/resolv.conf
+# são arquivos que o Docker monta no container e repetiam o mesmo disco; a rede descoberta era a placa do container
+Macro $hs['Zabbix server'] 'Zabbix server' '{$VFS.FS.FSNAME.MATCHES}' '^/hostfs$'
+Desligar (Regra $hs['Zabbix server'] 'net.if.discovery') 'descoberta de rede no Zabbix server'
+
+# 6. Docker. Imagens: a descoberta deixa de achar imagens, apaga os itens na hora e, na rodada seguinte do script, é
+# desligada (item descoberto só some pela própria descoberta; desligada antes, os itens ficariam para sempre)
+$dk = @(Zabbix 'template.get' @{ filter = @{ name = @('Docker by Zabbix agent 2') }; output = @('templateid') })[0].templateid
+Macro $dk 'template Docker' '{$DOCKER.LLD.FILTER.IMAGE.MATCHES}' '^NENHUMA$'
+$rImg = Regra $dk 'docker.images.discovery'
+if ($rImg.lifetime_type -ne '2') { if ($Aplicar) { Zabbix 'discoveryrule.update' @{ itemid = $rImg.itemid; lifetime_type = 2 } | Out-Null }; "$(Feito 'ajustado' 'ajustaria'): imagens perdidas apagadas na hora" }
+$imagens = @(Zabbix 'item.get' @{ hostids = @($hs['vps-187']); filter = @{ flags = 4 }; search = @{ key_ = 'docker.image.' }; output = @('itemid') }).Count
+if ($imagens -gt 0) {
+  "itens de imagem no vps-187: $imagens (a descoberta apaga; rode o script de novo em 2 minutos para desligá-la)"
+  $rh = Regra $hs['vps-187'] 'docker.images.discovery'
+  if ($Aplicar -and $rh -and $rh.status -eq '0') { Zabbix 'task.create' @(@{ type = 6; request = @{ itemid = $rh.itemid } }) | Out-Null; 'executada agora: descoberta de imagens no vps-187' }
+} else { Desligar $rImg 'descoberta de imagens (template Docker)' }
+# Baixar XML e Virada fora do monitoramento (decisão de 02/12/2026)
+Macro $hs['vps-187'] 'vps-187' '{$DOCKER.LLD.FILTER.CONTAINER.NOT_MATCHES}' '^/?(baixar-xml|virada)'
+foreach ($t in (Zabbix 'trigger.get' @{ hostids = @($hs['vps-187']); filter = @{ flags = 0 }; search = @{ description = 'Container parado:' }; output = @('triggerid', 'description') })) {
+  if ($t.description -match '^Container parado: (baixar-xml|virada)') { if ($Aplicar) { Zabbix 'trigger.delete' @($t.triggerid) | Out-Null }; "$(Feito 'apagado' 'apagaria'): $($t.description)" }
+}
+if ($st['2d-baixar-xml'] -eq '0') { if ($Aplicar) { Zabbix 'host.update' @{ hostid = $hs['2d-baixar-xml']; status = 1 } | Out-Null }; "$(Feito 'desativado' 'desativaria'): host 2d-baixar-xml" }
+# Itens de log do coletor do Baixar XML: só depois do cron novo (o antigo ainda roda o baixar-xml e recriaria os itens)
+if ($novo187) {
+  foreach ($i in (Zabbix 'item.get' @{ hostids = @($hs['vps-187']); search = @{ key_ = 'baixar-xml' }; filter = @{ flags = 0 }; output = @('itemid', 'key_') })) {
+    if ($i.key_ -like 'app.log*') { if ($Aplicar) { Zabbix 'item.delete' @($i.itemid) | Out-Null }; "$(Feito 'apagado' 'apagaria'): item $($i.key_)" }
+  }
+}
+
+# 7. Sondas: texto obrigatório. O template ganha {$TEXTO} vazio (texto vazio casa com qualquer página: nada muda para
+# quem não tem a macro); cada host abaixo ganha o texto que só existe na página certa (conferido em 02/12/2026). O campo
+# é expressão regular: nenhum valor usa | . ( ) [ ] nem acento. Sem texto: 2d-apura-api, 2d-578-api,
+# 2d-file-server-raptor, 2d-minio e 2d-2d-acessos-api (resposta sem corpo útil), 2d-lens (cenários próprios) e
+# 2d-metabase (fora do ar em 02/12/2026)
+$TEXTO = [ordered]@{
+  '2d-2decide' = '"ok":true'; '2d-alcance' = 'Alcance</title>'; '2d-alcance-77' = 'Plataforma de Alcance</title>'
+  '2d-apura' = '<title>APURA'; '2d-2d-hub' = '<title>2D Hub</title>'; '2d-pregao' = '2D Consultores</title>'
+  '2d-opti-web-187' = 'Login - OptiMarco'; '2d-optimarco' = 'Login - OptiMarco'; '2d-harmonizacao' = '<title>Login - Harmoniza'
+  '2d-harmonizacao-187' = '<title>Login - Harmoniza'; '2d-evolution-2d' = 'Welcome to the Evolution API'; '2d-578' = '<title>578 - 2D</title>'
+  '2d-controle-bi' = 'Login - Controle Att BI'; '2d-controle-darj' = 'OptiMarco - Login'; '2d-controle-darj-v2' = 'OptiMarco - Login'
+  '2d-price' = '2D Price - Login'; '2d-price-v3' = '2D Price - Login'; '2d-price-dashboard' = '2D Price - Login'
+  '2d-raptor' = '<title>Streamlit</title>'; '2d-book-tevah' = 'Login - Book Fiscal'
+}
+$site = @(Zabbix 'template.get' @{ filter = @{ name = @('2D · Site') }; output = @('templateid') })[0].templateid
+Macro $site 'template 2D · Site' '{$TEXTO}' ''
+$hsSite = @{}; foreach ($h in (Zabbix 'host.get' @{ filter = @{ host = @($TEXTO.Keys) }; output = @('hostid', 'host') })) { $hsSite[$h.host] = $h.hostid }
+foreach ($e in $TEXTO.GetEnumerator()) { if ($hsSite[$e.Key]) { Macro $hsSite[$e.Key] $e.Key '{$TEXTO}' $e.Value } else { "sem o host $($e.Key)" } }
+$web = @(Zabbix 'httptest.get' @{ templateids = @($site); output = @('httptestid'); selectSteps = 'extend' })[0]
+if (@($web.steps | Where-Object { $_.required -ne '{$TEXTO}' }).Count) {
+  $passos = @($web.steps | ForEach-Object { $p = @{}; foreach ($k in 'httpstepid', 'name', 'no', 'url', 'timeout', 'status_codes', 'follow_redirects', 'retrieve_mode', 'posts', 'headers', 'variables', 'query_fields') { $p[$k] = $_.$k }; $p.required = '{$TEXTO}'; $p })
+  if ($Aplicar) { Zabbix 'httptest.update' @{ httptestid = $web.httptestid; steps = $passos } | Out-Null }
+  "$(Feito 'ajustado' 'ajustaria'): sonda do template 2D · Site com texto obrigatório {`$TEXTO}"
 }
