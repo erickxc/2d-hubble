@@ -42,8 +42,8 @@ O script mexe em produção: instala um pacote, cria um usuário no banco DW e m
    - **"77 pronta: pode rodar a instalação":** siga para a seção 2.
    - **Lista "Resolver antes de instalar":** **não instale**. Mande a lista ao Erick.
 
-   **Acesso ao GitHub.** O repositório é privado. O clone pede login de uma conta com acesso a `erickxc/2d-hubble`;
-   `MatheusLarcher` já tem. Se não tiver acesso, peça ao Erick.
+   **Acesso ao GitHub.** O repositório é público desde 02/12/2026: o clone e o `git pull` não pedem login. Ele não tem
+   senha nem token (foi conferido antes de abrir); os tokens ficam só nos arquivos das VPS e do PC do Erick.
 4. **Se a leitura achar algo errado ou arriscado, não rode.** Mande o trecho e o motivo ao Erick.
 
 O repositório tem um teste dos dois scripts com tudo simulado (`bash vps/teste.sh`). Ele não toca na VPS. O Erick já

@@ -82,7 +82,7 @@ Resumo dos pontos (a numeração é a de 24/11; o detalhe de cada um está abaix
 |---|---|---|---|
 | 1 | Painéis | **2D HUBBLE** (402) aplicado; 403, 404 e 405 esperam a revisão para serem apagados | Erick |
 | 2 | Painel 2D Lens (401) no estilo novo | Substituído pela aba Clientes do HUBBLE; o 401 virou "2D · Projetos" (do admin) | — |
-| 3 | Acesso ao repositório (privado) | `MatheusLarcher` já é colaborador (continua com o nome novo) | — |
+| 3 | Acesso ao repositório | Público desde 02/12/2026 (as VPS baixam sem login); histórico conferido sem senha nem token | — |
 | 4 | Coletores (um por produto) | Passo a passo pronto (ADMIN-VPS187 1–3, ADMIN-VPS77 1 e 5) | Admins das VPS 187 e 77 |
 | 5 | Gatilhos | Erros nos logs e DW: feitos. Coletor parado: Erick, depois dos admins. Container parado, memória e "OK" do cartão: faltam | Erick / admin do Zabbix |
 | 6 | HTTPS do Zabbix e fechar a porta 6710 | Falta DNS e certificado | Admin da VPS 187 |
@@ -128,6 +128,9 @@ no Observabilidade 2D.
 **Conferir:** o painel 2D Lens com as abas Experiência e Uso.
 
 ## 3. Acesso ao repositório
+
+> 02/12/2026: o repositório ficou **público** (as VPS não tinham login do GitHub). Antes de abrir, o histórico foi
+> varrido: nenhuma senha, token ou chave. Nunca commitar token, senha ou `.env` aqui. O texto abaixo é o de 24/11.
 
 O repositório é privado. Quem vai clonar na VPS precisa ser colaborador:
 GitHub → `erickxc/2d-hubble` → Settings → Collaborators → Add people. Na VPS, o `git clone` pede o usuário e
