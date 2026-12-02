@@ -19,7 +19,7 @@ $NOME_ANTIGO = 'Observabilidade 2D'   # nome até 01/12/2026 (antes ainda "2D ·
 # Fora do monitoramento (decisão de 02/12/2026)
 foreach ($k in @('Baixar XML', 'Virada')) { $PRODUTOS.Remove($k) }
 # Produtos da lista da aba Produtos, na ordem: os da VPS 187 e depois os da 77
-$ATIVOS = @('2D Hub', 'Alcance', 'Apura', 'Harmonização', 'Lens', 'Opti Web', 'Pregão',
+$ATIVOS = @('2D Hub', 'Alcance', 'Apura', 'Harmonização', 'Lens', 'Opti Web', 'Pregão', 'Evolution',
   'Price', 'Metabase', 'MinIO', 'Raptor', '578', 'Controle DARJ', 'Book Tevah', '2D Acessos')
 # O próprio Zabbix também roda em containers na 187 e entra na memória e CPU por produto (aba Servidores)
 $PRODUTOS['Zabbix'] = @{ sites = @(); containers = [ordered]@{ 'zabbix-2d-lens-zabbix-server-1' = 'Servidor'; 'zabbix-2d-lens-postgres-1' = 'Banco' }; filtro = 'zabbix-2d-lens-' }
