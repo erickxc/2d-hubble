@@ -170,8 +170,11 @@ timeout 5 bash -c '</dev/tcp/187.77.56.125/10051' && echo aberta || echo fechada
 
 ### 3.1 Host `vps-77`
 
-Se já existir um host `vps-77` (criado por autorregistro), só confira os campos. Senão, **Coleta de dados → Hosts →
-Criar host**:
+**O host `vps-77` já existe** (criado em 02/12/2026, **desativado**, só com o template `2D · VPS`, para não abrir
+alerta de agente indisponível antes da instalação). Depois de instalar o agente (passo 1) e de o admin da 187 ter feito
+o passo 4 do ADMIN-VPS187 (sem isso o Zabbix recusa o template do Linux por chaves repetidas): em **Coleta de dados →
+Hosts → vps-77**, acrescente o template `Linux by Zabbix agent active`, confira os campos abaixo e **ative** o host.
+Os campos, para conferência:
 
 | Campo | Valor |
 |---|---|
@@ -233,7 +236,9 @@ PostgreSQL nativo: o mesmo bloco, trocando a linha do `docker exec` por
 
 ### 3.4 Host `pg-dw`
 
-**Coleta de dados → Hosts → Criar host**:
+**O host `pg-dw` já existe** (criado em 02/12/2026, **desativado**, com o template e as macros de conexão e usuário).
+Falta: em **Coleta de dados → Hosts → pg-dw → Macros**, criar `{$PG.PASSWORD}` do tipo **Texto secreto** com a senha
+do 3.3, conferir a porta em `{$PG.CONNSTRING.AGENT2}` (3.2) e **ativar** o host. Os campos, para conferência:
 
 | Campo | Valor |
 |---|---|
@@ -343,6 +348,8 @@ No `vps-77` → **Gatilhos → Criar gatilho**, gravidade **Média**. O prazo é
 | `Coletor de logs parado: acessos` | `nodata(/vps-77/app.log.rodada["acessos"],90m)=1` |
 
 ### 6.2 Muitos erros nos logs (Média)
+
+**Já feito em 02/12/2026**: o item `app.log.erros` e este gatilho já existem nos 8 hosts abaixo. Só confira.
 
 Em **cada** host abaixo, gatilho `Muitos erros nos logs: {HOST.NAME}`, gravidade **Média** (10 ou mais linhas de erro
 somadas em 30 min):

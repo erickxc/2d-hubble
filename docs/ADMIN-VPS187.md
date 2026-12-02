@@ -303,6 +303,11 @@ desses containers são desativados na hora e apagados em 7 dias.
 
 Todos em **Coleta de dados → Hosts → (host) → Gatilhos**.
 
+**Já feito em 02/12/2026** (pela API, com `zabbix-alertas-e-hosts.ps1`): os itens `dw.conexao` e `app.log.erros` e os
+gatilhos do **8.2** e do **8.3** (inclusive nos 8 hosts dos produtos da VPS 77) já existem; o gatilho "Coletor de logs
+parado: baixar-xml" do 8.1 já foi apagado. Nesses pontos, só **confira** que estão lá; não crie de novo. Continuam com
+o admin: o resto do 8.1 (Container parado do Baixar XML, Virada, itens do Baixar XML, desativar o host) e o 8.4.
+
 ### 8.1 Apagar (Baixar XML e Virada saem)
 
 No `vps-187`, apagar:
