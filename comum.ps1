@@ -1,4 +1,4 @@
-﻿# Partes comuns aos painéis do Zabbix da VPS 187 (Observabilidade 2D e Capacidade e Integridade 2D).
+﻿# Partes comuns aos painéis do Zabbix da VPS 187 (2D HUBBLE, painel-observabilidade.ps1; o painel-lens.ps1 ainda usa).
 # Carregado com ". (Join-Path $PSScriptRoot 'comum.ps1')" depois do param() do script, que define $Aplicar e $Token.
 
 $ErrorActionPreference = 'Stop'
@@ -26,10 +26,10 @@ $PRODUTOS = [ordered]@{
   'Baixar XML'    = @{ sites = @('2d-baixar-xml'); containers = [ordered]@{ 'baixar-xml' = 'App'; 'baixar-xml-automacao-pendentes' = 'Pendentes'; 'baixar-xml-automacao-solicitados' = 'Solicitados' }; filtro = 'baixar-xml' }
   'Book Tevah'    = @{ sites = @('2d-book-tevah') }
   'Controle BI'   = @{ sites = @('2d-controle-bi') }
-  'Controle DARJ' = @{ sites = @('2d-controle-darj', '2d-controle-darj-v2') }
+  'Controle DARJ' = @{ sites = @('2d-controle-darj-v2', '2d-controle-darj') }   # a v2 é a que está no ar
   'Evolution'     = @{ sites = @('2d-evolution-2d'); containers = [ordered]@{ 'evolution-2d-evolution-1' = 'App'; 'evolution-2d-postgres-1' = 'Banco'; 'evolution-2d-redis-1' = 'Redis' }; filtro = 'evolution-2d-' }
   'Harmonização'  = @{ sites = @('2d-harmonizacao', '2d-harmonizacao-187'); containers = [ordered]@{ 'harmonizacao-web' = 'Web' }; filtro = 'harmonizacao-web' }
-  # Lens: mesmas medidas com chaves próprias (detalhe de APDEX e uso no painel "2D Lens", id 401)
+  # Lens: mesmas medidas com chaves próprias (APDEX e uso por cliente na aba Clientes do 2D HUBBLE)
   'Lens'          = @{ sites = @('2d-lens'); containers = [ordered]@{ '2d-lens' = 'Lens' }; filtro = '2d-lens'
     chaves = @{ 'site.codigo' = 'lens.saude.codigo'; 'site.tempo' = 'lens.saude.tempo'; 'site.disponibilidade.24h' = 'lens.disponibilidade.24h'; 'tls.dias' = 'lens.tls.dias'; 'web.test.fail[Site]' = 'web.test.fail[Saúde do Lens]' }
     itemTempo = 'Tempo de resposta da saúde'; erros = @('web.test.error[Saúde do Lens]', 'web.test.error[Front do Lens]')
@@ -60,6 +60,7 @@ $REGUAS = @{
   # CPU de container é por núcleo (100% = 1 núcleo; a VPS tem 8 = 800%): âmbar com metade da máquina, vermelho com 6 núcleos
   cpu    = @(@('0', $GRAFITE), @('400', $AT), @('600', $CR))
   oom    = @(@('0', $GRAFITE), @('1', $CR))
+  erros  = @(@('0', $GRAFITE), @('1', $AT), @('10', $CR))   # linhas de erro nos logs no período (app.log.erros somado)
 }
 $FUNCOES = @{ minimo = 1; pico = 2; media = 3; soma = 5; primeiro = 6; ultimo = 7 }
 function f($tipo, $nome, $valor) { @{ type = $tipo; name = $nome; value = "$valor" } }
@@ -85,15 +86,17 @@ function Cartao($rotulo, $chave, $x, $y, $w, $h, $casas = 0, $regua = $null, $ag
   if ($regua) { $k = 0; foreach ($p in $REGUAS[$regua]) { $fs += (f 1 "thresholds.$k.color" $p[1]); $fs += (f 1 "thresholds.$k.threshold" $p[0]); $k++ } }
   @{ type = 'item'; name = $rotulo; x = $x; y = $y; width = $w; height = $h; view_mode = 1; fields = $fs }
 }
-# Gráfico: cada série é @{ host; item (padrão do nome); cor; rotulo }. A série é a média de 1 min do conjunto,
-# com o rótulo curto na legenda (sem isso a legenda mostra "VPS 187: Container /pregao-backend: Me...")
+# Gráfico: cada série é @{ host; item (padrão do nome); cor; rotulo } ou @{ itemid; cor; rotulo } (lista de itens:
+# não depende do nome visível). A série é a média de 1 min do conjunto, com o rótulo curto na legenda (sem isso a
+# legenda mostra "VPS 187: Container /pregao-backend: Me...")
 function Grafico($titulo, $series, $x, $y, $w, $h, $unidade = $null, $unidadeDir = $null, $ref = $null) {
   # Eixo a partir de zero: na escala automática, 1,0913 → 1,0917 GB virava uma lupa (variação mínima parecendo salto)
   $fs = @((f 0 'legend' 1), (f 1 'time_period._reference' 'DASHBOARD._timeperiod'), (f 1 'lefty_min' '0'))
   $n = 0
   foreach ($s in $series) {
-    $fs += @((f 1 "ds.$n.hosts.0" $s.host), (f 1 "ds.$n.items.0" $s.item), (f 1 "ds.$n.color" $s.cor),
-      (f 0 "ds.$n.width" 2), (f 0 "ds.$n.fill" $(if ($s.empilhar) { 5 } else { 1 })), (f 0 "ds.$n.stacked" $(if ($s.empilhar) { 1 } else { 0 })),
+    if ($s.itemid) { $fs += @((f 0 "ds.$n.dataset_type" 0), (f 4 "ds.$n.itemids.0" $s.itemid), (f 1 "ds.$n.color.0" $s.cor)) }
+    else { $fs += @((f 1 "ds.$n.hosts.0" $s.host), (f 1 "ds.$n.items.0" $s.item), (f 1 "ds.$n.color" $s.cor)) }
+    $fs += @((f 0 "ds.$n.width" 2), (f 0 "ds.$n.fill" $(if ($s.empilhar) { 5 } else { 1 })), (f 0 "ds.$n.stacked" $(if ($s.empilhar) { 1 } else { 0 })),
       (f 0 "ds.$n.aggregate_function" $(if ($s.agg) { $s.agg } else { 3 })), (f 1 "ds.$n.aggregate_interval" $(if ($s.intervalo) { $s.intervalo } else { '1m' })), (f 0 "ds.$n.aggregate_grouping" 1), (f 1 "ds.$n.data_set_label" $s.rotulo), (f 0 "ds.$n.axisy" $(if ($s.eixo) { 1 } else { 0 })))
     $n++
   }
@@ -103,64 +106,62 @@ function Grafico($titulo, $series, $x, $y, $w, $h, $unidade = $null, $unidadeDir
   if ($ref) { $fs += (f 1 'override_hostid._reference' "$ref._hostid") }
   @{ type = 'svggraph'; name = $titulo; x = $x; y = $y; width = $w; height = $h; view_mode = 0; fields = $fs }
 }
-function Problemas($titulo, $hostids, $filtro, $x, $y, $w, $h) {
-  # show 3 = histórico: os problemas que abriram e fecharam no período, com início, fim e duração
-  $fs = @((f 0 'show_lines' 25), (f 0 'show' 3)); $k = 0
-  foreach ($hid in $hostids) { $fs += (f 3 "hostids.$k" $hid); $k++ }
+function Problemas($titulo, $hostids, $filtro, $x, $y, $w, $h, $mostra = 2, $ref = $null) {
+  # show 2 = histórico: os problemas que abriram e fecharam no período, com início, fim e duração; 3 = só os abertos
+  # (1 = recentes). Até 02/12/2026 o padrão era 3, com o comentário trocado: os painéis mostravam só os abertos.
+  # $ref: hosts vindos do widget com essa referência (ex.: o navegador de hosts) em vez de $hostids
+  $fs = @((f 0 'show_lines' 25), (f 0 'show' $mostra)); $k = 0
+  if ($ref) { $fs += (f 1 'hostids._reference' "$ref._hostids") }
+  else { foreach ($hid in $hostids) { $fs += (f 3 "hostids.$k" $hid); $k++ } }
   if ($filtro) { $fs += (f 1 'problem' $filtro) }
   @{ type = 'problems'; name = $titulo; x = $x; y = $y; width = $w; height = $h; view_mode = 0; fields = $fs }
 }
 # Histórico de itens de texto: erros da sonda (só gravados quando a sonda falha) e logs. $colunas: @(@(nome, "host|chave"))
-function Historico($titulo, $colunas, $x, $y, $w, $h) {
+# $ref: segue o host do widget com essa referência (o Zabbix usa o item de mesma chave no host escolhido)
+function Historico($titulo, $colunas, $x, $y, $w, $h, $ref = $null) {
   # sem cabeçalho: em pt_BR o Zabbix escreve "Nome do parâmetro para o nome da página local" no lugar de "Nome"
   $fs = @((f 0 'show_lines' 50), (f 0 'show_column_header' 0), (f 1 'time_period._reference' 'DASHBOARD._timeperiod')); $n = 0
   foreach ($c in $colunas) { if (-not $ids[$c[1]]) { throw "item não encontrado: $($c[1])" }; $fs += @((f 1 "columns.$n.name" $c[0]), (f 4 "columns.$n.itemid" $ids[$c[1]])); $n++ }
+  if ($ref) { $fs += (f 1 'override_hostid._reference' "$ref._hostid") }
   @{ type = 'itemhistory'; name = $titulo; x = $x; y = $y; width = $w; height = $h; view_mode = 0; fields = $fs }
 }
 
-# ---------- Tela padrão de usabilidade (a mesma para todo produto) ----------
+# Faixa de cartões lado a lado em ($x, $y, $w, $h), a largura repartida por igual. Cada cartão é @{ rotulo; chave } mais
+# os parâmetros do Cartao por nome (casas, regua, agrega, SoRotulo...). O cartão cujo item não existe sai da faixa (sem
+# aviso "sem medição": o item ainda não criado não ocupa espaço); refaça o painel quando ele existir
+function Faixa($cartoes, $x, $y, $w, $h = 2, $ref = $null) {
+  $c = @($cartoes | Where-Object { $_.chave -and $ids[$_.chave] }); $n = $c.Count; $i = 0
+  foreach ($k in $c) {
+    $x0 = $x + [math]::Floor($w * $i / $n); $x1 = $x + [math]::Floor($w * ($i + 1) / $n)
+    $a = $k.Clone(); $a.Remove('rotulo'); $a.Remove('chave')
+    Cartao $k.rotulo $k.chave $x0 $y ($x1 - $x0) $h @a -ref $ref; $i++
+  }
+}
+
+# ---------- Usabilidade de um cliente (a mesma para todo produto) ----------
 # Segue o que as ferramentas de mercado mostram numa visão de uso (RUM/APM): volume (visitas, requisições), erros (taxa
-# de erro do servidor), tempo (média, p95 e pico) e satisfação (APDEX), e o detalhe por tela. Filtro no topo: um host
-# por cliente e um host "Todos os clientes" com a soma. O produto precisa enviar, com o prefixo dele (ex.: apura.):
-#   <p>.nota (APDEX, um valor por requisição: a contagem dele é o nº de requisições), <p>.erro e <p>.lenta (0/100 por
-#   requisição: a média é o %), <p>.visita (1 por visita), <p>.tempo (s), <p>.ultimo (unixtime),
-#   <p>.tela.nota["<Tela>"] (a contagem é o nº de acessos à tela) e <p>.tela.tempo["<Tela>"] (s).
-# Quando o produto registrar o tempo de TODA requisição, vale trocar "Tempo · média" por um p95 (percentil calculado).
-# $ref: host de referência (o "Todos os clientes"); $grupo: id do grupo de hosts do filtro; $telas: até 6 telas.
-function TelaUsabilidade($p, $ref, $grupo, $telas, $R = 'USO') {
+# de erro do servidor), tempo e satisfação (APDEX), e o tempo por tela. O produto envia, com o prefixo dele (apura., lens.):
+#   <p>.nota (APDEX, um valor por requisição: a contagem dele é o nº de requisições), <p>.erro (0/100 por requisição:
+#   a média é o %), <p>.visita (1 por visita), <p>.tempo (s), <p>.ultimo (unixtime) e <p>.tela.tempo["<Tela>"] (s).
+# Devolve duas faixas de cartões (4 linhas de altura) em ($x, $y, $w), ancoradas no host $ref e seguindo o navegador $R:
+# no host clicado que não tem a chave (um cliente do outro produto) o cartão fica vazio. $extras: cartões próprios do
+# produto na primeira faixa. Item que ainda não existe no host de referência não entra (Faixa).
+function TelaUsabilidade($p, $ref, $R, $x, $y, $w, $telas, $titulo, $extras = @()) {
   $REGUAS['apdex'] = @(@('0', $CR), @('0.5', $AT), @('0.8', $GRAFITE))   # meta da 2D 0,80
   $REGUAS['tela'] = @(@('0', $GRAFITE), @('2.5', $AT), @('4', $CR))        # s; 2,5 s é o "bom" do LCP (Core Web Vitals)
   $REGUAS['erro'] = @(@('0', $GRAFITE), @('1', $AT), @('5', $CR))          # % de requisições com erro do servidor
   $FUNCOES['conta'] = 4
-  $nome = $hosts[$ref].name
-  function C($rotulo, $chave, $x, $y, $w, $casas = 2, $regua = $null, $agrega = $null, $tam = 34) {
-    if ($ids["$ref|$chave"]) { return (Cartao $rotulo "$ref|$chave" $x $y $w 2 $casas $regua $agrega -ref $R -tamValor $tam) }
-    Cartao "$rotulo · sem medição ainda" "$ref|$p.nota" $x $y $w 2 -SoRotulo -tamRotulo 14
-  }
-  $w = @(
-    @{ type = 'hostnavigator'; name = 'Cliente'; x = 0; y = 0; width = 16; height = 4; view_mode = 0; fields = @((f 2 'groupids.0' $grupo), (f 1 'reference' $R)) }
-    (C 'Visitas no período' "$p.visita" 16 0 14 0 $null soma)
-    (C 'Requisições no período' "$p.nota" 30 0 14 0 $null conta)
-    (C 'APDEX · meta 0,80' "$p.nota" 44 0 14 2 'apdex' media)
-    (C 'Erros do servidor' "$p.erro" 58 0 14 1 'erro' media)
-    (C 'Lentas (mais de 1 s)' "$p.lenta" 16 2 14 1 'erro' media)
-    (C 'Tempo · média das lentas' "$p.tempo" 30 2 14 2 'tela' media)
-    (C 'Tempo · pico no período' "$p.tempo" 44 2 14 2 $null pico)
-    (C 'Último acesso' "$p.ultimo" 58 2 14 0 $null $null 18)
-  )
-  $i = 0
-  foreach ($t in $telas) {
-    $w += (C "$t · acessos" "$p.tela.nota[`"$t`"]" (12 * $i) 4 12 0 $null conta)
-    $w += (C "$t · tempo" "$p.tela.tempo[`"$t`"]" (12 * $i) 6 12 2 'tela' media)
-    $w += (C "$t · APDEX" "$p.tela.nota[`"$t`"]" (12 * $i) 8 12 2 'apdex' media)
-    $i++
-  }
-  $w += (Grafico 'Requisições por hora' @(@{ host = $nome; item = 'APDEX dos usuários (nota por requisição)'; cor = $AZUL; rotulo = 'Requisições'; agg = 4; intervalo = '1h' }) 0 10 24 5 $null $null $R)
-  $w += (Grafico 'APDEX (média de 15 min)' @(@{ host = $nome; item = 'APDEX dos usuários (nota por requisição)'; cor = $SINAL; rotulo = 'APDEX'; intervalo = '15m' }) 24 10 24 5 $null $null $R)
-  $w += (Grafico 'Tempo de resposta (s)' @(
-      @{ host = $nome; item = 'Tempo de resposta (requisições de 0,2 s ou mais)'; cor = $LILAS; rotulo = 'Média de 15 min'; intervalo = '15m' }
-      @{ host = $nome; item = 'Tempo de resposta (requisições de 0,2 s ou mais)'; cor = 'E59866'; rotulo = 'Pico de 15 min'; agg = 2; intervalo = '15m' }) 48 10 24 5 '!s' $null $R)
-  $w
+  $uso = @(
+    # Sem o nome do produto no rótulo: o navegador já agrupa os clientes por produto (pedido do usuário, 02/12/2026)
+    @{ rotulo = 'Visitas'; chave = "$ref|$p.visita"; agrega = 'soma' }
+    @{ rotulo = 'Requisições'; chave = "$ref|$p.nota"; agrega = 'conta' }
+    @{ rotulo = 'APDEX (meta 0,80)'; chave = "$ref|$p.nota"; casas = 2; regua = 'apdex'; agrega = 'media' }
+    @{ rotulo = 'Erros do servidor (%)'; chave = "$ref|$p.erro"; casas = 1; regua = 'erro'; agrega = 'media' }
+    @{ rotulo = 'Tempo médio'; chave = "$ref|$p.tempo"; casas = 2; regua = 'tela'; agrega = 'media' }
+    @{ rotulo = 'Último acesso'; chave = "$ref|$p.ultimo"; tamValor = 18 }
+  ) + $extras
+  Faixa $uso $x $y $w 2 $R
+  Faixa @($telas | ForEach-Object { @{ rotulo = "Tempo · $_"; chave = "$ref|$p.tela.tempo[`"$_`"]"; casas = 2; regua = 'tela'; agrega = 'media' } }) $x ($y + 2) $w 2 $R
 }
 
 # Chave do item no produto (o Lens tem chaves próprias: lens.saude.codigo em vez de site.codigo...)

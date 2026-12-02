@@ -10,10 +10,28 @@ Este repositório é separado do Lens: aqui fica só o que é monitoramento dos 
 | `painel-apura.ps1` | Monta o painel **2D Apura** (id 405): tempo real do backend, memória no início do período × agora (vazamento), CPU do worker × tempo do backend, healthcheck, logs | Idem |
 | `painel-lens.ps1` | Monta o painel **2D Lens** (id 401) no estilo novo: Experiência (APDEX, telas, cálculos, dados) e Uso, com filtro de Cliente. **Ainda não aplicado:** o 401 é do Admin e o usuário do token não pode editá-lo | Idem |
 | `comum.ps1` | Partes comuns aos painéis: API, lista de produtos, paleta, réguas, cartões e gráficos | Carregado pelos painéis |
-| `coletor.py` | **Coletores**, um por produto, sobre o mesmo motor: `python3 coletor.py <produto>` | **VPS 187**, no cron |
-| `lens.py` | Regra das métricas do Lens (APDEX, telas, uso por cliente), usada por `coletor.py lens` | Idem |
+| `coletor.py` | **Coletores**, um por produto, sobre o mesmo motor: `python3 coletor.py <produto>` | **VPS 187** e **VPS 77**, no cron |
+| `lens.py` | Regra das métricas do Lens (APDEX, telas, uso por cliente), usada por `coletor.py lens` | VPS 187 |
+| `docs/ADMIN-VPS187.md` | **Passo a passo do admin da 187** (02/12/2026): cron, métricas da máquina, bancos, Docker, gatilhos, sondas | Admin da 187 |
+| `docs/ADMIN-VPS77.md` | **Passo a passo do admin da 77** (02/12/2026): agente, firewall, banco DW, coletores, gatilhos | Admin da 77 |
 | `docs/PENDENCIAS.md` | **Situação e pendências**: o que falta, quem faz e como conferir | Leitura |
 | `docs/ESTUDO-PRODUTOS.md` | O que o Zabbix já tem de cada produto, riscos encontrados e o que falta | Leitura |
+
+## Situação em 02/12/2026
+
+- **2D HUBBLE** em 3 abas com navegador de produtos, já aplicado no Zabbix. Os erros, a CPU e a memória de cada produto
+  vêm dos itens que o coletor grava no host do produto (`app.log.erros`, `app.log.erro`, `produto.cpu`,
+  `produto.memoria`).
+- **Baixar XML e Virada saem do monitoramento**: sem coletor, gatilho, sonda nem itens de container (o host
+  `2d-baixar-xml` é desativado).
+- **Evolution** entra só com logs (`coletor.py evolution`, a cada 30 min). O banco dele não é monitorado.
+- **Harmonização** passa a `*/5` (mede uso, como o Pregão).
+- **VPS 77** ganha agente do Zabbix, o banco DW monitorado e coletor dos 8 produtos dela.
+- **Bancos PostgreSQL** do 2D Hub, do Zabbix e o DW passam a ter host próprio (`pg-2d-hub`, `pg-zabbix`, `pg-dw`).
+- O que o admin de cada VPS executa: [docs/ADMIN-VPS187.md](docs/ADMIN-VPS187.md) e
+  [docs/ADMIN-VPS77.md](docs/ADMIN-VPS77.md). Até eles rodarem, o cron da 187 continua o de 30/11.
+- **Depois do ADMIN-VPS187** o template "2D · VPS" perde os itens próprios de CPU, carga e memória (as mesmas chaves
+  vêm do template Linux); os painéis Performance VPS 2D e 2D · Projetos têm de ser regenerados.
 
 ## Situação em 30/11/2026
 
@@ -53,15 +71,21 @@ Este repositório é separado do Lens: aqui fica só o que é monitoramento dos 
 métricas se ficasse parado mais de 10 min, podia travar de vez com o arquivo de estado corrompido, duplicava valores
 quando o envio falhava no meio e relia o log inteiro do container a cada rodada.
 
-## Coletores (VPS 187)
+## Coletores (VPS 187 e VPS 77)
 
-| Produto | Containers | Cron | O que envia |
-|---|---|---|---|
-| `lens` | 2d-lens | `*/2` | Métricas (APDEX, rotas, telas, uso por cliente, dados, deploy) e `lens.logs.bruto`, como o coletor antigo |
-| `apura` | apura-backend, apura-frontend, apura-worker | `*/5` | Logs (até 500 por container e rodada, sem as checagens de saúde) e métricas (`apura.py`): APDEX e tempo de cada tela **por cliente** (host `apura-cliente-<nº>`, grupo "2D Apura · Clientes") e worker/ERP **por grupo** (host `apura-grupo-<grupo>`, grupo "2D Apura · Grupos") |
-| `pregao` | pregao-backend, pregao-frontend, pregao-watcher | `*/5` | Logs (até 500) |
-| `baixar-xml` | baixar-xml e as 2 automações | `*/15` | Logs (até 1000) |
-| `hub`, `alcance`, `harmonizacao`, `opti-web` | os containers de cada um | `*/30` | Só as linhas de erro (error, exception, traceback, fatal…) |
+| Produto | VPS | Containers | Cron | O que envia |
+|---|---|---|---|---|
+| `lens` | 187 | 2d-lens | `*/2` | Métricas (APDEX, rotas, telas, uso por cliente, dados, deploy) e `lens.logs.bruto`, como o coletor antigo; `dw.conexao` (a 187 alcança o DW) |
+| `apura` | 187 | apura-backend, apura-frontend, apura-worker | `*/5` | Logs (até 500 por container e rodada, sem as checagens de saúde) e métricas (`apura.py`): APDEX e tempo de cada tela **por cliente** (host `apura-cliente-<nº>`, grupo "2D Apura · Clientes") e worker/ERP **por grupo** (host `apura-grupo-<grupo>`, grupo "2D Apura · Grupos") |
+| `pregao` | 187 | pregao-backend, pregao-frontend, pregao-watcher | `*/5` | Logs (até 500) e uso (`uso.*`) |
+| `harmonizacao` | 187 | os containers dele | `*/5` | Só as linhas de erro e uso (`uso.*`) |
+| `hub`, `alcance`, `opti-web` | 187 | os containers de cada um | `*/30` | Só as linhas de erro (error, exception, traceback, fatal…) |
+| `evolution` | 187 | evolution-2d-evolution-1, evolution-2d-redis-1 | `*/30` | Só as linhas de erro (o banco do Evolution fica de fora) |
+| `price` | 77 | os que têm `price` no nome | `*/5` | Só as linhas de erro |
+| `metabase`, `minio`, `raptor`, `p578`, `darj`, `book-tevah`, `acessos` | 77 | achados pelo nome | `*/30` | Só as linhas de erro |
+
+Todo produto grava também, no host dele, `app.log.erros`, `app.log.erro`, `produto.cpu` e `produto.memoria`. Na 77 o
+cron leva `ZABBIX_URL=http://187.77.56.125:6710/api_jsonrpc.php` e os itens de rodada ficam no host `vps-77`.
 
 A configuração fica em `PRODUTOS`, no topo do `coletor.py`. Produto novo = uma linha ali + uma linha no cron.
 
@@ -80,9 +104,9 @@ A configuração fica em `PRODUTOS`, no topo do `coletor.py`. Produto novo = uma
 2 Zabbix indisponível.
 
 **Sinal de vida:** cada produto grava, a cada rodada, quantos valores enviou em `app.log.rodada["<produto>"]` (host
-`vps-187`). Gatilho por produto, gravidade Média, com 3× a frequência: `nodata(/vps-187/app.log.rodada["lens"],6m)=1`;
-`["apura"]` e `["pregao"]` com 15m; `["baixar-xml"]` com 45m; os de 30 min com 90m. O Lens mantém também o gatilho
-dele ("Coletor de logs do Lens parado"), que continua funcionando.
+`vps-187` ou `vps-77`). Gatilho por produto, gravidade Média, com 3× a frequência: `nodata(/vps-187/app.log.rodada["lens"],6m)=1`;
+os de 5 min com 15m; os de 30 min com 90m. O Lens mantém também o gatilho dele ("Coletor de logs do Lens parado"),
+que continua funcionando.
 
 **Arquivos** em `/PRODUCAO/2d-lens-monitor` (variável `ESTADO`): `zabbix-token.txt` (lido), `estado-<produto>.json`,
 `pendentes-<produto>.json`, `coletor-<produto>.lock`. Endereço da API: variável `ZABBIX_URL` (padrão
@@ -91,53 +115,13 @@ dele ("Coletor de logs do Lens parado"), que continua funcionando.
 **Volume:** cada linha de log vira um registro no banco do Zabbix por 7 dias. Se a saída disser "N acima do teto", o
 produto escreve mais do que o teto por rodada: aumentar `max` ou passar para `filtro` (só erros) em `PRODUTOS`.
 
-## Instalar na VPS 187
+## Instalar
 
-1. **Baixar o repositório** (na primeira vez; depois, `git pull`):
-
-   ```sh
-   git clone https://github.com/erickxc/observabilidade-2d.git /PRODUCAO/observabilidade-2d
-   ```
-
-2. **Testar a lógica** (não usa Docker nem Zabbix):
-
-   ```sh
-   python3 /PRODUCAO/observabilidade-2d/coletor.py --teste    # deve imprimir: ok
-   ```
-
-3. **Token:** `/PRODUCAO/2d-lens-monitor/zabbix-token.txt`, o mesmo do coletor antigo do Lens. O usuário precisa poder
-   criar itens no host `vps-187` e nos hosts dos clientes do Lens (na primeira vez o coletor cria `app.log[...]`,
-   `app.log.rodada[...]` e os itens do Lens que faltarem).
-
-4. **Desligar o coletor antigo do Lens:** no `crontab -e`, apagar a linha do `coletor-logs-docker.py`. O novo começa de
-   onde o antigo parou (lê o `ultimo.txt` dele), sem reenviar nada.
-
-5. **Rodar cada produto uma vez na mão** e conferir a saída:
-
-   ```sh
-   cd /PRODUCAO/observabilidade-2d
-   for p in lens apura pregao baixar-xml hub alcance harmonizacao opti-web; do python3 coletor.py $p; echo "$p: código $?"; done
-   ```
-
-   Na primeira rodada é normal aparecer "valor(es) para reenviar: Item is not in configuration cache" (itens recém-
-   criados). Rode o laço de novo depois de 1 minuto: os códigos devem ser 0 e não deve sobrar nada para reenviar.
-
-6. **Cron** (usuário no grupo `docker`):
-
-   ```sh
-   */2  * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py lens         >> /PRODUCAO/2d-lens-monitor/coletor-lens.log 2>&1
-   */5  * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py apura        >> /PRODUCAO/2d-lens-monitor/coletor-apura.log 2>&1
-   */5  * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py pregao       >> /PRODUCAO/2d-lens-monitor/coletor-pregao.log 2>&1
-   */15 * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py baixar-xml   >> /PRODUCAO/2d-lens-monitor/coletor-baixar-xml.log 2>&1
-   */30 * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py hub          >> /PRODUCAO/2d-lens-monitor/coletor-hub.log 2>&1
-   */30 * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py alcance      >> /PRODUCAO/2d-lens-monitor/coletor-alcance.log 2>&1
-   */30 * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py harmonizacao >> /PRODUCAO/2d-lens-monitor/coletor-harmonizacao.log 2>&1
-   */30 * * * * cd /PRODUCAO/observabilidade-2d && python3 coletor.py opti-web     >> /PRODUCAO/2d-lens-monitor/coletor-opti-web.log 2>&1
-   ```
-
-7. **Gatilhos de sinal de vida** (acima). Depois, avisar o Erick para reaplicar os painéis (`painel-observabilidade.ps1
-   -Aplicar` e `painel-apura.ps1 -Aplicar`): as colunas de log de cada container entram na tabela depois que os itens
-   existem.
+O passo a passo completo, com cron, gatilhos e conferência, está em [docs/ADMIN-VPS187.md](docs/ADMIN-VPS187.md)
+(VPS 187) e [docs/ADMIN-VPS77.md](docs/ADMIN-VPS77.md) (VPS 77). Em resumo: `git pull` (ou `git clone` na primeira
+vez) em `/PRODUCAO/observabilidade-2d`, `python3 coletor.py --teste` (deve imprimir `ok`), token em
+`/PRODUCAO/2d-lens-monitor/zabbix-token.txt`, cada produto rodado duas vezes na mão (na primeira é normal "Item is not
+in configuration cache") e uma linha por produto no cron. Depois, avisar o Erick para reaplicar os painéis.
 
 ## Painel Performance VPS 2D (id 404)
 

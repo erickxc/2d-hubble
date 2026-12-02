@@ -1,5 +1,7 @@
 # Instalar os coletores de log na VPS 187
 
+> Substituído por [ADMIN-VPS187.md](ADMIN-VPS187.md) (02/12/2026).
+
 Prompt para o admin da VPS 187 rodar no Claude Code dele, na própria VPS. As decisões já estão tomadas: execute os
 passos em ordem, sem pedir confirmação. No fim, informe em poucas linhas **só o que não deu certo e por quê**.
 
