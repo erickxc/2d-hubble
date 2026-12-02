@@ -161,15 +161,15 @@ function TelaUsabilidade($p, $ref, $R, $x, $y, $w, $telas, $titulo, $extras = @(
   $FUNCOES['conta'] = 4
   $uso = @(
     # Sem o nome do produto no rótulo: o navegador já agrupa os clientes por produto (pedido do usuário, 02/12/2026)
-    @{ rotulo = 'Visitas'; chave = "$ref|$p.visita"; agrega = 'soma' }
-    @{ rotulo = 'Requisições'; chave = "$ref|$p.nota"; agrega = 'conta' }
-    @{ rotulo = 'APDEX (meta 0,80)'; chave = "$ref|$p.nota"; casas = 2; regua = 'apdex'; agrega = 'media' }
-    @{ rotulo = 'Erros do servidor (%)'; chave = "$ref|$p.erro"; casas = 1; regua = 'erro'; agrega = 'media' }
-    @{ rotulo = 'Tempo médio'; chave = "$ref|$p.tempo"; casas = 2; regua = 'tela'; agrega = 'media' }
+    @{ rotulo = 'Visitas'; chave = "$ref|$p.visita"; agrega = 'soma'; tamValor = 28 }
+    @{ rotulo = 'Requisições'; chave = "$ref|$p.nota"; agrega = 'conta'; tamValor = 28 }
+    @{ rotulo = 'APDEX (meta 0,80)'; chave = "$ref|$p.nota"; casas = 2; regua = 'apdex'; agrega = 'media'; tamValor = 28 }
+    @{ rotulo = 'Erros do servidor (%)'; chave = "$ref|$p.erro"; casas = 1; regua = 'erro'; agrega = 'media'; tamValor = 28 }
+    @{ rotulo = 'Tempo médio'; chave = "$ref|$p.tempo"; casas = 2; regua = 'tela'; agrega = 'media'; tamValor = 28 }
     @{ rotulo = 'Último acesso'; chave = "$ref|$p.ultimo"; tamValor = 18 }
   ) + $extras
   Faixa $uso $x $y $w 2 $R
-  Faixa @($telas | ForEach-Object { @{ rotulo = "Tempo · $_"; chave = "$ref|$p.tela.tempo[`"$_`"]"; casas = 2; regua = 'tela'; agrega = 'media' } }) $x ($y + 2) $w 2 $R
+  Faixa @($telas | ForEach-Object { @{ rotulo = "Tempo · $_"; chave = "$ref|$p.tela.tempo[`"$_`"]"; casas = 2; regua = 'tela'; agrega = 'media'; tamValor = 24 } }) $x ($y + 2) $w 2 $R
 }
 
 # Chave do item no produto (o Lens tem chaves próprias: lens.saude.codigo em vez de site.codigo...)

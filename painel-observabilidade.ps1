@@ -124,21 +124,15 @@ function Produtos {
       @{ rotulo = 'Falhas no período'; chave = "$b|web.test.fail[Site]"; regua = 'falhas'; agrega = 'soma' }
       @{ rotulo = 'Certificado (dias)'; chave = "$b|tls.dias"; regua = 'tls' }
       @{ rotulo = 'Erros nos logs no período'; chave = $somaErros; regua = 'erros'; agrega = 'soma' }) 16 0 56 2 $R)
-  # Linhas 2-3: uso no período (uso.py), somado por rodada; sai enquanto nenhum produto tem os itens
-  $uso = @(Faixa @(
-      @{ rotulo = 'Visitas no período'; chave = (Ancora 'uso.visitas'); agrega = 'soma' }
-      @{ rotulo = 'Requisições no período'; chave = (Ancora 'uso.requisicoes'); agrega = 'soma' }
-      @{ rotulo = 'Erros do servidor (5xx) no período'; chave = (Ancora 'uso.erros'); regua = 'erros'; agrega = 'soma' }) 16 2 56 2 $R)
-  $w += $uso
-  $y = if ($uso.Count) { 4 } else { 2 }; $hg = 7 - $y
-  # Tempo de resposta, CPU, memória e requisições: gráfico clássico de um item, que troca para o produto clicado (o
-  # svggraph ficava preso no produto de referência). Item que ainda não existe em nenhum produto não entra. O Lens tem
-  # chave própria de tempo (lens.saude.tempo) e fica vazio aqui; o tempo dele aparece no cartão e na aba Clientes
+  # O uso (uso.py) só existe no Pregão e na Harmonização: aqui ele mostraria "Sem permissão" em todos os outros
+  # produtos, então fica na aba Clientes. Linhas 2-6: tempo de resposta, CPU e memória, em gráfico clássico de um item,
+  # que troca para o produto clicado (o svggraph ficava preso no produto de referência). O Lens tem chave própria de
+  # tempo (lens.saude.tempo) e fica vazio aqui; o tempo dele aparece no cartão e na aba Clientes
+  $y = 2; $hg = 5
   $graf = @(
     (GraficoSimples 'Tempo de resposta (s)' "$b|site.tempo" 0 0 0 0 $R)
     (GraficoSimples 'CPU (%, 100% = 1 núcleo)' (Ancora 'produto.cpu') 0 0 0 0 $R)
-    (GraficoSimples 'Memória' (Ancora 'produto.memoria') 0 0 0 0 $R)
-    (GraficoSimples 'Requisições (por rodada)' (Ancora 'uso.requisicoes') 0 0 0 0 $R)) | Where-Object { $_ }
+    (GraficoSimples 'Memória' (Ancora 'produto.memoria') 0 0 0 0 $R)) | Where-Object { $_ }
   $lg = [math]::Floor(56 / $graf.Count); $x = 16
   foreach ($g in $graf) { $g.x = $x; $g.y = $y; $g.width = $(if ($g -eq $graf[-1]) { 72 - $x } else { $lg }); $g.height = $hg; $x += $lg; $w += $g }
   # Linhas 7-12: erros nos logs (por rodada; as últimas linhas, quando já existem) e os problemas do produto no período
@@ -152,29 +146,54 @@ function Produtos {
 # Aba "Clientes": à esquerda os clientes do Lens e do Apura (navegador por grupo de hosts; no Apura, o host
 # "Todos os clientes" soma os demais); à direita um bloco de uso por produto (TelaUsabilidade). As chaves do Apura
 # (apura.*) e do Lens (lens.*) são diferentes: cada bloco segue o cliente clicado e fica vazio no cliente do outro produto.
+# Desde 02/12/2026 cada produto tem o seu navegador (referências próprias): o bloco do Apura segue só a lista do Apura e
+# o do Lens só a do Lens, para nenhum bloco ficar com "Sem permissão" quando o cliente clicado é do outro produto.
 function Clientes {
-  $R = 'CLI'; $w = @(); $y = 0; $ancoras = @()
+  $w = @(); $y = 0; $navs = @(); $graf = @()
+  $nota = 'APDEX dos usuários (nota por requisição)'
+  if ($hosts['apura-todos'] -and $grupos['2D Apura · Clientes']) {
+    $b = @(TelaUsabilidade 'apura' 'apura-todos' 'CLIA' 16 $y 56 $TELAS_APURA 'Apura')
+    if ($b.Count) {
+      $w += $b; $y += 4
+      $navs += , @('CLIA', '2D Apura · Clientes', 'Clientes do Apura'); $graf += , @('CLIA', $hosts['apura-todos'].name, 'Apura')
+    }
+  }
+  else { Write-Host 'Aba Clientes: sem o host apura-todos, o bloco do Apura fica de fora (refaça depois de criar os hosts)' }
   $lens = @($clientes['2D Lens · Clientes'])[0]
   if ($lens) {
-    $b = @(TelaUsabilidade 'lens' $lens $R 16 $y 56 $TELAS_LENS 'Lens' @(
+    $b = @(TelaUsabilidade 'lens' $lens 'CLIL' 16 $y 56 $TELAS_LENS 'Lens' @(
         @{ rotulo = 'Dados até'; chave = "$lens|lens.dados.fim"; tamValor = 18 }
         @{ rotulo = 'Atraso dos dados (dias úteis)'; chave = "$lens|lens.dados.atraso"; regua = 'atraso' }
         @{ rotulo = 'Visitas por dia (30 dias)'; chave = "$lens|lens.visita.media30d"; casas = 1 }))
-    if ($b.Count) { $w += $b; $y += 4; $ancoras += $lens }
+    if ($b.Count) {
+      $w += $b; $y += 4
+      $navs += , @('CLIL', '2D Lens · Clientes', 'Clientes do Lens'); $graf += , @('CLIL', $hosts[$lens].name, 'Lens')
+    }
   }
-  if ($hosts['apura-todos']) {
-    $b = @(TelaUsabilidade 'apura' 'apura-todos' $R 16 $y 56 $TELAS_APURA 'Apura')
-    if ($b.Count) { $w += $b; $y += 4; $ancoras += 'apura-todos' }
-  }
-  else { Write-Host 'Aba Clientes: sem o host apura-todos, o bloco do Apura fica de fora (refaça depois de criar os hosts)' }
+  # Uso do Pregão e da Harmonização (uso.py, pelo log de acesso; ainda sem separar por cliente): faixa fixa, não segue
+  # o navegador. Sai enquanto os itens não existem
+  $usoProd = @(foreach ($p in @(@('Pregão', '2d-pregao'), @('Harmonização', '2d-harmonizacao'))) {
+      @{ rotulo = "$($p[0]) · visitas"; chave = "$($p[1])|uso.visitas"; agrega = 'soma' }
+      @{ rotulo = "$($p[0]) · requisições"; chave = "$($p[1])|uso.requisicoes"; agrega = 'soma' }
+      @{ rotulo = "$($p[0]) · erros 5xx"; chave = "$($p[1])|uso.erros"; regua = 'erros'; agrega = 'soma' } })
+  $b = @(Faixa $usoProd 16 $y 56 2)
+  if ($b.Count) { $w += $b; $y += 2 }
   if (-not $w.Count) { Write-Host 'Aba Clientes fica de fora: nenhum cliente com itens de uso'; return }
-  # O navegador lista os grupos que existem; os gráficos seguem o cliente clicado pelo nome do item (o mesmo no Lens e no Apura)
-  $nav = @((f 1 'reference' $R), (f 0 'group_by.0.attribute' 0)); $k = 0
-  foreach ($g in $GRUPOS_CLI) { if ($grupos[$g]) { $nav += (f 2 "groupids.$k" $grupos[$g]); $k++ } }
-  $w = @((Logo 'hubble.svg' 0 0 16 2), @{ type = 'hostnavigator'; name = 'Clientes'; x = 0; y = 2; width = 16; height = 11; view_mode = 0; fields = $nav }) + $w
-  $nome = $hosts[$ancoras[0]].name; $nota = 'APDEX dos usuários (nota por requisição)'
-  $w += (Grafico 'Requisições por hora' @(@{ host = $nome; item = $nota; cor = $AZUL; rotulo = 'Requisições'; agg = 4; intervalo = '1h' }) 16 $y 28 (13 - $y) -ref $R)
-  $w += (Grafico 'APDEX (média de 15 min)' @(@{ host = $nome; item = $nota; cor = $SINAL; rotulo = 'APDEX'; intervalo = '15m' }) 44 $y 28 (13 - $y) -ref $R)
+  # À esquerda: logo e um navegador por produto (o do Apura maior: mais clientes)
+  $esq = @(Logo 'hubble.svg' 0 0 16 2); $ny = 2
+  for ($i = 0; $i -lt $navs.Count; $i++) {
+    $n = $navs[$i]; $alt = if ($navs.Count -eq 1) { 11 } elseif ($i -eq 0) { 7 } else { 4 }
+    $esq += @{ type = 'hostnavigator'; name = $n[2]; x = 0; y = $ny; width = 16; height = $alt; view_mode = 0
+      fields = @((f 1 'reference' $n[0]), (f 2 'groupids.0' $grupos[$n[1]])) }
+    $ny += $alt
+  }
+  $w = $esq + $w
+  # Embaixo: requisições por hora de cada produto, seguindo o cliente clicado na lista dele
+  $larg = [math]::Floor(56 / [math]::Max(1, $graf.Count)); $x = 16
+  foreach ($g in $graf) {
+    $w += (Grafico "$($g[2]) · requisições por hora" @(@{ host = $g[1]; item = $nota; cor = $AZUL; rotulo = 'Requisições'; agg = 4; intervalo = '1h' }) $x $y $(if ($g -eq $graf[-1]) { 72 - $x } else { $larg }) (13 - $y) -ref $g[0])
+    $x += $larg
+  }
   @{ name = 'Clientes'; widgets = $w }
 }
 
