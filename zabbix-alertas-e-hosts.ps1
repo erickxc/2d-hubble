@@ -126,6 +126,10 @@ function Desligar($r, $onde) { if ($r -and $r.status -eq '0') { if ($Aplicar) { 
 # são arquivos que o Docker monta no container e repetiam o mesmo disco; a rede descoberta era a placa do container
 Macro $hs['Zabbix server'] 'Zabbix server' '{$VFS.FS.FSNAME.MATCHES}' '^/hostfs$'
 Desligar (Regra $hs['Zabbix server'] 'net.if.discovery') 'descoberta de rede no Zabbix server'
+# Banco do 2D Hub: o zbx_monitor só conecta no banco "postgres" (não recebeu CONNECT em hub e hub_test). Sem o filtro, o
+# template descobria hub e hub_test e tentava entrar neles a cada minuto: cada tentativa virava "FATAL: permission
+# denied" no log do Postgres, que o coletor contava como erro do 2D Hub (alerta "Muitos erros nos logs", 03/12/2026)
+if ($hs['pg-2d-hub']) { Macro $hs['pg-2d-hub'] 'pg-2d-hub' '{$PG.LLD.FILTER.DBNAME}' '^postgres$' }
 
 # 6. Docker. Imagens: a descoberta deixa de achar imagens, apaga os itens na hora e, na rodada seguinte do script, é
 # desligada (item descoberto só some pela própria descoberta; desligada antes, os itens ficariam para sempre)
