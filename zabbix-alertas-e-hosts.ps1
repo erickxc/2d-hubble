@@ -219,3 +219,30 @@ if ($hs['vps-77']) {
     if ($Aplicar) { Zabbix 'trigger.update' @{ triggerid = $t.triggerid; status = 1 } | Out-Null }; "$(Feito 'desligado' 'desligaria'): 'Linux: High memory utilization' na vps-77"
   }
 }
+
+# 9. Aba Produtos do painel (03/12/2026). Os cartões procuram no produto clicado uma medida com a MESMA chave da do
+#    2D Hub; sem ela mostram "Sem permissão para o objeto referenciado ou ele não existe!".
+#  - Lens: tem sondas próprias (lens.front.codigo, lens.saude.tempo, lens.tls.dias, cenários "Front do Lens" e "Saúde
+#    do Lens"). Ganha itens calculados com as chaves do padrão, copiando esses valores: nenhuma visita nova ao site e
+#    nenhum alerta repetido (ligar o template 2D · Site duplicaria "fora do ar" e certificado);
+#  - "Erros nos logs" (app.log.erro, texto): o coletor só criava no primeiro erro; criado vazio em todos os produtos.
+#  Sem certificado continuam os sites sem HTTPS (não há o que contar).
+$calc = @{ type = 15; delay = '1m'; history = '31d'; trends = '365d'; description = 'Cópia no padrão do painel; criado por zabbix-alertas-e-hosts.ps1 (repositório 2d-hubble)' }
+$LENS = [ordered]@{
+  'site.codigo'         = @{ name = 'Código HTTP do site'; value_type = 3; params = 'last(//lens.front.codigo)' }
+  'site.tempo'          = @{ name = 'Tempo de resposta do site'; value_type = 0; units = 's'; params = 'last(//lens.saude.tempo)' }
+  'tls.dias'            = @{ name = 'Dias até o certificado TLS vencer'; value_type = 3; units = 'dias'; params = 'last(//lens.tls.dias)' }
+  'web.test.fail[Site]' = @{ name = 'Falha na sonda do site (0 = ok)'; value_type = 3; params = 'max(last(//web.test.fail[Front do Lens]),last(//web.test.fail[Saúde do Lens]))' }
+}
+$jaLens = @(Zabbix 'item.get' @{ hostids = @($hs['2d-lens']); webitems = $true; filter = @{ key_ = @($LENS.Keys) }; output = @('key_', 'type') })
+foreach ($e in $LENS.GetEnumerator()) {
+  if (@($jaLens | Where-Object { $_.key_ -eq $e.Key -and $_.type -eq '15' }).Count) { continue }
+  if (@($jaLens | Where-Object { $_.key_ -eq $e.Key }).Count) { "já existe outra medida $($e.Key) no 2d-lens: fica como está"; continue }
+  $p = $calc.Clone(); foreach ($k in $e.Value.Keys) { $p[$k] = $e.Value[$k] }; $p.hostid = $hs['2d-lens']; $p.key_ = $e.Key
+  Criar "item $($e.Key) no 2d-lens (cópia: $($e.Value.params))" 'item.create' $p
+}
+$jaErro = @{}; foreach ($i in (Zabbix 'item.get' @{ hostids = @($PRODUTOS | ForEach-Object { $hs[$_] }); filter = @{ key_ = 'app.log.erro' }; output = @('itemid'); selectHosts = @('host') })) { $jaErro[$i.hosts[0].host] = 1 }
+foreach ($p in $PRODUTOS) {
+  if ($jaErro[$p]) { continue }
+  Criar "item app.log.erro (vazio) em $p" 'item.create' @{ hostid = $hs[$p]; name = 'Erros nos logs'; key_ = 'app.log.erro'; type = 2; value_type = 4; history = '7d'; trends = '0'; description = 'Enviado por coletor.py (repositório 2d-hubble)' }
+}
