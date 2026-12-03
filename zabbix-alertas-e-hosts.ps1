@@ -241,6 +241,29 @@ foreach ($e in $LENS.GetEnumerator()) {
   $p = $calc.Clone(); foreach ($k in $e.Value.Keys) { $p[$k] = $e.Value[$k] }; $p.hostid = $hs['2d-lens']; $p.key_ = $e.Key
   Criar "item $($e.Key) no 2d-lens (cópia: $($e.Value.params))" 'item.create' $p
 }
+# 10. Cartões do painel em palavras (03/12/2026): "No ar"/"Fora" no lugar de 1/0 e a memória EM USO (a regra de alerta é
+#     90%/95% em uso; o agente só mede a disponível). Itens calculados no host de cada VPS, com um mapa de valores do
+#     próprio host; o dw.conexao (item nosso, no vps-187) ganha o mesmo mapa.
+foreach ($h in @('vps-187', 'vps-77') | Where-Object { $hs[$_] }) {
+  $vm = @(Zabbix 'valuemap.get' @{ hostids = @($hs[$h]); filter = @{ name = 'No ar / Fora' }; output = @('valuemapid') })[0]
+  if (-not $vm) {
+    if ($Aplicar) { $vm = @{ valuemapid = (Zabbix 'valuemap.create' @{ hostid = $hs[$h]; name = 'No ar / Fora'; mappings = @(@{ value = '0'; newvalue = 'Fora' }, @{ value = '1'; newvalue = 'No ar' }) }).valuemapids[0] } }
+    "$(Feito 'criado' 'criaria'): mapa 'No ar / Fora' em $h"
+  }
+  $ja = @(Zabbix 'item.get' @{ hostids = @($hs[$h]); filter = @{ key_ = @('painel.docker', 'painel.memoria.uso', 'dw.conexao') }; output = @('itemid', 'key_', 'valuemapid') })
+  $NOVOS = @(
+    @{ key_ = 'painel.docker'; name = 'Docker no ar (painel)'; value_type = 3; params = 'last(//docker.ping)'; mapa = $true }
+    @{ key_ = 'painel.memoria.uso'; name = 'Memória em uso (%)'; value_type = 0; units = '%'; params = '100-last(//vm.memory.size[pavailable])' })
+  foreach ($n in $NOVOS) {
+    if (@($ja | Where-Object { $_.key_ -eq $n.key_ }).Count) { continue }
+    $p = $calc.Clone(); foreach ($k in $n.Keys) { if ($k -ne 'mapa') { $p[$k] = $n[$k] } }; $p.hostid = $hs[$h]
+    if ($n.mapa -and $vm) { $p.valuemapid = $vm.valuemapid }
+    Criar "item $($n.key_) em $h" 'item.create' $p
+  }
+  $dw = @($ja | Where-Object { $_.key_ -eq 'dw.conexao' })[0]
+  if ($dw -and $vm -and $dw.valuemapid -ne $vm.valuemapid) { if ($Aplicar) { Zabbix 'item.update' @{ itemid = $dw.itemid; valuemapid = $vm.valuemapid } | Out-Null }; "$(Feito 'ajustado' 'ajustaria'): dw.conexao em $h mostra No ar/Fora" }
+}
+
 $jaErro = @{}; foreach ($i in (Zabbix 'item.get' @{ hostids = @($PRODUTOS | ForEach-Object { $hs[$_] }); filter = @{ key_ = 'app.log.erro' }; output = @('itemid'); selectHosts = @('host') })) { $jaErro[$i.hosts[0].host] = 1 }
 foreach ($p in $PRODUTOS) {
   if ($jaErro[$p]) { continue }

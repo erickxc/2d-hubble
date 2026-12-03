@@ -81,20 +81,24 @@ function Agora {
     $k = Erros $e.Value 'app.log.erros'; if ($k) { $series += @{ itemid = $ids[$k]; cor = $PALETA[$i % 8]; rotulo = $e.Key; agg = 5; intervalo = '1h' }; $i++ }
     $k = Erros $e.Value 'app.log.erro'; if ($k) { $colunas += , @($e.Key, $k) }
   }
-  # Linhas 0-5 (ou a altura toda, enquanto o coletor não manda os erros): banco DW numa faixa de uma linha (só quando o
-  # item existe; o fundo fica vermelho quando a 187 não alcança o banco) e os problemas abertos
-  $h = if ($series.Count -or $colunas.Count) { 6 } else { 13 }
-  # Faixa do topo (linhas 0-1): logo do HUBBLE, banco DW (quando o item existe) e a contagem de problemas por gravidade
-  $w = @((Logo 'hubble.svg' 0 0 16 2)); $x = 16
-  if ($DW) { $w += (Cartao 'Banco DW (77)' $DW 16 0 16 2 0 'ligado' -SoRotulo -corRotulo $PAPEL -tamRotulo 20); $x = 32 }
+  # Linhas 0-6 (ou a altura toda, enquanto o coletor não manda os erros): faixa do topo e os problemas abertos
+  $h = if ($series.Count -or $colunas.Count) { 7 } else { 13 }
+  # Faixa do topo (linhas 0-1, desde 03/12/2026): logo pequena, se as VPS e o banco DW estão "No ar"/"Fora" (itens
+  # painel.docker e dw.conexao com mapa de valores; fundo vermelho quando caem) e a contagem por gravidade
+  $w = @((Logo 'hubble.svg' 0 0 12 2))
+  $w += @(Faixa @(
+      @{ rotulo = 'VPS 187'; chave = "$VPS|painel.docker"; regua = 'ligado'; tamValor = 30 }
+      @{ rotulo = 'VPS 77'; chave = "$VPS77|painel.docker"; regua = 'ligado'; tamValor = 30 }
+      @{ rotulo = 'Banco DW (77)'; chave = $DW; regua = 'ligado'; tamValor = 30 }) 12 0 24 2)
+  $x = 36
   $sev = @((f 0 'show_type' 1), (f 0 'layout' 0)); $k = 0   # 1 = só os totais por gravidade (não uma linha por grupo)
   foreach ($hid in $hostidsProblemas) { $sev += (f 3 "hostids.$k" $hid); $k++ }
   $w += @{ type = 'problemsbysv'; name = 'Problemas por gravidade'; x = $x; y = 0; width = 72 - $x; height = 2; view_mode = 0; fields = $sev }
-  $w += (Problemas 'Problemas abertos' $hostidsProblemas $null 0 2 72 ($h - 2) 3)
-  # Linhas 6-12: erros nos logs (soma por hora) e as últimas linhas de erro, uma coluna por produto
+  $pa = Problemas 'Problemas abertos' $hostidsProblemas $null 0 2 72 ($h - 2) 3; $pa.fields += (f 0 'show_timeline' 0); $w += $pa
+  # Linhas 7-12: erros nos logs (soma por hora) e as últimas linhas de erro, uma coluna por produto
   $larg = if ($series.Count -and $colunas.Count) { 36 } else { 72 }
-  if ($series.Count) { $w += (Grafico 'Erros nos logs por produto (por hora)' $series 0 6 $larg 7) }
-  if ($colunas.Count) { $w += (Historico 'Últimos erros' $colunas (72 - $larg) 6 $larg 7) }
+  if ($series.Count) { $w += (Grafico 'Erros nos logs por produto (por hora)' $series 0 7 $larg 6) }
+  if ($colunas.Count) { $w += (Historico 'Últimos erros' $colunas (72 - $larg) 7 $larg 6) }
   @{ name = 'Agora'; widgets = $w }
 }
 
@@ -128,18 +132,19 @@ function Produtos {
   # produtos, então fica na aba Clientes. Linhas 2-6: tempo de resposta, CPU e memória, em gráfico clássico de um item,
   # que troca para o produto clicado (o svggraph ficava preso no produto de referência). O Lens tem chave própria de
   # tempo (lens.saude.tempo) e fica vazio aqui; o tempo dele aparece no cartão e na aba Clientes
-  $y = 2; $hg = 5
+  $y = 2; $hg = 4
   $graf = @(
     (GraficoSimples 'Tempo de resposta (s)' "$b|site.tempo" 0 0 0 0 $R)
     (GraficoSimples 'CPU (%, 100% = 1 núcleo)' (Ancora 'produto.cpu') 0 0 0 0 $R)
     (GraficoSimples 'Memória' (Ancora 'produto.memoria') 0 0 0 0 $R)) | Where-Object { $_ }
   $lg = [math]::Floor(56 / $graf.Count); $x = 16
   foreach ($g in $graf) { $g.x = $x; $g.y = $y; $g.width = $(if ($g -eq $graf[-1]) { 72 - $x } else { $lg }); $g.height = $hg; $x += $lg; $w += $g }
-  # Linhas 7-12: erros nos logs (por rodada; as últimas linhas, quando já existem) e os problemas do produto no período
-  $hErros = if ($ultimos) { 3 } else { 6 }
-  $w += @(GraficoSimples 'Erros nos logs (por rodada)' (Ancora 'app.log.erros') 16 7 28 $hErros $R)
-  if ($ultimos) { $w += (Historico 'Últimos erros' @(, @('Erro', $ultimos)) 16 10 28 3 -ref $R) }
-  $w += (Problemas 'Problemas do produto no período' $null $null 44 7 28 6 2 $R)
+  # Linhas 6-8: erros nos logs (por rodada) na largura toda; 9-12: problemas do produto e últimas linhas de erro, lado a
+  # lado e da mesma altura (desenho aprovado em 03/12/2026)
+  $w += @(GraficoSimples 'Erros nos logs (por rodada)' (Ancora 'app.log.erros') 16 6 56 3 $R)
+  $lp = if ($ultimos) { 28 } else { 56 }
+  $pp = Problemas 'Problemas do produto no período' $null $null 16 9 $lp 4 2 $R; $pp.fields += (f 0 'show_timeline' 0); $w += $pp
+  if ($ultimos) { $w += (Historico 'Últimos erros' @(, @('Erro', $ultimos)) 44 9 28 4 -ref $R) }
   @{ name = 'Produtos'; widgets = $w }
 }
 
@@ -148,52 +153,65 @@ function Produtos {
 # (apura.*) e do Lens (lens.*) são diferentes: cada bloco segue o cliente clicado e fica vazio no cliente do outro produto.
 # Desde 02/12/2026 cada produto tem o seu navegador (referências próprias): o bloco do Apura segue só a lista do Apura e
 # o do Lens só a do Lens, para nenhum bloco ficar com "Sem permissão" quando o cliente clicado é do outro produto.
+# Desenho aprovado em 03/12/2026: um bloco por produto (logo do produto, números do cliente escolhido ao lado e, embaixo,
+# a lista de clientes dele, o tempo por tela de todos os clientes numa tabela e as requisições por hora) e, no fim, o
+# uso dos produtos que contam acessos sem separar cliente. Tudo nos últimos 7 dias, fixo: com o período "Hoje" a aba
+# ficava "Sem dados" de manhã. Os 6 cartões "Tempo · tela" saíram: sumiam ("Sem permissão") no cliente que não usou a tela.
+$SETE = @('now-7d', 'now')
+# Tabela (widget Top hosts): uma linha por host do grupo/da lista, uma coluna por item (pelo nome), média ou soma em 7 dias
+function Tabela($titulo, $hostsOuGrupo, $colunas, $x, $y, $w, $h, $agg = 3, $casas = 2) {
+  # Sem "base_color" em cada coluna o Zabbix 7.0 mostra "Ocorreu um erro no sistema" acima da tabela.
+  $fs = @((f 0 'column' 0), (f 0 'show_lines' 20)); $k = 0
+  if ($hostsOuGrupo.grupo) { $fs += (f 2 'groupids.0' $hostsOuGrupo.grupo) } else { foreach ($hid in $hostsOuGrupo.hostids) { $fs += (f 3 "hostids.$k" $hid); $k++ } }
+  $fs += @((f 1 'columns.0.name' 'Cliente'), (f 0 'columns.0.data' 2), (f 1 'columns.0.base_color' ''))
+  $n = 1
+  foreach ($c in $colunas) {
+    $fs += @((f 1 "columns.$n.name" $c[0]), (f 0 "columns.$n.data" 1), (f 1 "columns.$n.item" $c[1]), (f 0 "columns.$n.aggregate_function" $agg), (f 1 "columns.$n.base_color" ''),
+      (f 1 "columns.$n.time_period.from" $SETE[0]), (f 1 "columns.$n.time_period.to" $SETE[1]), (f 0 "columns.$n.decimal_places" $casas), (f 0 "columns.$n.display" 1))
+    $n++
+  }
+  @{ type = 'tophosts'; name = $titulo; x = $x; y = $y; width = $w; height = $h; view_mode = 0; fields = $fs }
+}
+function BlocoCliente($p, $ref, $R, $grupo, $logo, $y, $alt, $telas, $nomeTela, $extras = @(), $fimTela = '') {
+  $REGUAS['apdex'] = @(@('0', $CR), @('0.5', $AT), @('0.8', $GRAFITE)); $REGUAS['tela'] = @(@('0', $GRAFITE), @('2.5', $AT), @('4', $CR))
+  $REGUAS['erro'] = @(@('0', $GRAFITE), @('1', $AT), @('5', $CR)); $FUNCOES['conta'] = 4
+  $uso = @(
+    @{ rotulo = 'Visitas (7 dias)'; chave = "$ref|$p.visita"; agrega = 'soma'; periodo = $SETE; tamValor = 28 }
+    @{ rotulo = 'Requisições (7 dias)'; chave = "$ref|$p.nota"; agrega = 'conta'; periodo = $SETE; tamValor = 28 }
+    @{ rotulo = 'APDEX (meta 0,80)'; chave = "$ref|$p.nota"; casas = 2; regua = 'apdex'; agrega = 'media'; periodo = $SETE; tamValor = 28 }) + $extras
+  $w = @((Logo $logo 0 $y 16 2)) + @(Faixa $uso 16 $y 56 2 $R)
+  $w += @{ type = 'hostnavigator'; name = "Clientes do $nomeTela"; x = 0; y = ($y + 2); width = 16; height = $alt; view_mode = 0
+    fields = @((f 1 'reference' $R), (f 2 'groupids.0' $grupos[$grupo])) }
+  $w += (Tabela 'Tempo por tela (s, média de 7 dias)' @{ grupo = $grupos[$grupo] } @($telas | ForEach-Object { , @($_, "Tela · $_$fimTela") }) 16 ($y + 2) 32 $alt)
+  $w += (Grafico 'Requisições por hora (todos os clientes)' @(@{ host = $hosts[$ref].name; item = 'APDEX dos usuários (nota por requisição)'; cor = $AZUL; rotulo = 'Requisições'; agg = 4; intervalo = '1h' }) 48 ($y + 2) 24 $alt)
+  $w
+}
 function Clientes {
-  $w = @(); $y = 0; $navs = @(); $graf = @()
-  $nota = 'APDEX dos usuários (nota por requisição)'
+  $w = @(); $y = 0
   if ($hosts['apura-todos'] -and $grupos['2D Apura · Clientes']) {
-    $b = @(TelaUsabilidade 'apura' 'apura-todos' 'CLIA' 16 $y 56 $TELAS_APURA 'Apura')
-    if ($b.Count) {
-      $w += $b; $y += 4
-      $navs += , @('CLIA', '2D Apura · Clientes', 'Clientes do Apura'); $graf += , @('CLIA', $hosts['apura-todos'].name, 'Apura')
-    }
+    $w += @(BlocoCliente 'apura' 'apura-todos' 'CLIA' '2D Apura · Clientes' '2d-apura.svg' $y 4 $TELAS_APURA 'Apura' @(
+        @{ rotulo = 'Erros do servidor (%)'; chave = 'apura-todos|apura.erro'; casas = 1; regua = 'erro'; agrega = 'media'; periodo = $SETE; tamValor = 28 }
+        @{ rotulo = 'Tempo médio (s)'; chave = 'apura-todos|apura.tempo'; casas = 2; regua = 'tela'; agrega = 'media'; periodo = $SETE; tamValor = 28 }
+        @{ rotulo = 'Último acesso'; chave = 'apura-todos|apura.ultimo'; tamValor = 18 }) ' (requisições de 0,2 s ou mais)')
+    $y += 6
   }
   else { Write-Host 'Aba Clientes: sem o host apura-todos, o bloco do Apura fica de fora (refaça depois de criar os hosts)' }
   $lens = @($clientes['2D Lens · Clientes'])[0]
   if ($lens) {
-    $b = @(TelaUsabilidade 'lens' $lens 'CLIL' 16 $y 56 $TELAS_LENS 'Lens' @(
+    $w += @(BlocoCliente 'lens' $lens 'CLIL' '2D Lens · Clientes' '2d-lens.svg' $y 3 $TELAS_LENS 'Lens' @(
         @{ rotulo = 'Dados até'; chave = "$lens|lens.dados.fim"; tamValor = 18 }
-        @{ rotulo = 'Atraso dos dados (dias úteis)'; chave = "$lens|lens.dados.atraso"; regua = 'atraso' }
-        @{ rotulo = 'Visitas por dia (30 dias)'; chave = "$lens|lens.visita.media30d"; casas = 1 }))
-    if ($b.Count) {
-      $w += $b; $y += 4
-      $navs += , @('CLIL', '2D Lens · Clientes', 'Clientes do Lens'); $graf += , @('CLIL', $hosts[$lens].name, 'Lens')
-    }
+        @{ rotulo = 'Atraso dos dados (dias úteis)'; chave = "$lens|lens.dados.atraso"; regua = 'atraso'; tamValor = 28 }
+        @{ rotulo = 'Visitas por dia (30 dias)'; chave = "$lens|lens.visita.media30d"; casas = 1; tamValor = 28 }))
+    $y += 5
   }
-  # Uso do Pregão e da Harmonização (uso.py, pelo log de acesso; ainda sem separar por cliente): faixa fixa, não segue
-  # o navegador. Sai enquanto os itens não existem
-  $usoProd = @(foreach ($p in @(@('Pregão', '2d-pregao'), @('Harmonização', '2d-harmonizacao'))) {
-      @{ rotulo = "$($p[0]) · visitas"; chave = "$($p[1])|uso.visitas"; agrega = 'soma' }
-      @{ rotulo = "$($p[0]) · requisições"; chave = "$($p[1])|uso.requisicoes"; agrega = 'soma' }
-      @{ rotulo = "$($p[0]) · erros 5xx"; chave = "$($p[1])|uso.erros"; regua = 'erros'; agrega = 'soma' } })
-  $b = @(Faixa $usoProd 16 $y 56 2)
-  if ($b.Count) { $w += $b; $y += 2 }
+  # Uso dos produtos que contam acessos pelo log, sem separar cliente (uso.py: Pregão e Harmonização; entra sozinho o
+  # produto que passar a ter os itens uso.*)
+  $comUso = @($todosSites | Where-Object { $ids["$_|uso.visitas"] } | ForEach-Object { $hosts[$_].hostid })
+  if ($comUso.Count) {
+    $w += (Tabela 'Uso dos outros produtos (7 dias)' @{ hostids = $comUso } @(
+        @('Visitas', 'Uso · visitas (por rodada)'), @('Requisições', 'Uso · requisições (por rodada)'), @('Erros do servidor (5xx)', 'Uso · erros do servidor, 5xx (por rodada)')) 0 $y 72 2 5 0)
+  }
   if (-not $w.Count) { Write-Host 'Aba Clientes fica de fora: nenhum cliente com itens de uso'; return }
-  # À esquerda: logo e um navegador por produto (o do Apura maior: mais clientes)
-  $esq = @(Logo 'hubble.svg' 0 0 16 2); $ny = 2
-  for ($i = 0; $i -lt $navs.Count; $i++) {
-    $n = $navs[$i]; $alt = if ($navs.Count -eq 1) { 11 } elseif ($i -eq 0) { 7 } else { 4 }
-    $esq += @{ type = 'hostnavigator'; name = $n[2]; x = 0; y = $ny; width = 16; height = $alt; view_mode = 0
-      fields = @((f 1 'reference' $n[0]), (f 2 'groupids.0' $grupos[$n[1]])) }
-    $ny += $alt
-  }
-  $w = $esq + $w
-  # Embaixo: requisições por hora de cada produto, seguindo o cliente clicado na lista dele
-  $larg = [math]::Floor(56 / [math]::Max(1, $graf.Count)); $x = 16
-  foreach ($g in $graf) {
-    $w += (Grafico "$($g[2]) · requisições por hora" @(@{ host = $g[1]; item = $nota; cor = $AZUL; rotulo = 'Requisições'; agg = 4; intervalo = '1h' }) $x $y $(if ($g -eq $graf[-1]) { 72 - $x } else { $larg }) (13 - $y) -ref $g[0])
-    $x += $larg
-  }
   @{ name = 'Clientes'; widgets = $w }
 }
 
@@ -204,14 +222,35 @@ function Vps($h, $y) {
   # Disco: na 187 o agente roda em container e vê a máquina em /hostfs (item do 2D · VPS); na 77 o agente está no
   # sistema e o template Linux descobre a raiz "/"
   $disco = @("$h|vfs.fs.size[/hostfs,pused]", "$h|vfs.fs.dependent.size[/,pused]" | Where-Object { $ids[$_] })[0]
+  # Ordem igual nas duas VPS (desenho de 03/12/2026). Memória EM USO com a régua do alerta (90% Alta, 95% Desastre).
+  # Containers parados sem régua: os 16 da 77 são antigos, parados de propósito; container que cai aparece em Problemas
   Faixa @(
-    @{ rotulo = "Docker na $n"; chave = "$h|docker.ping"; regua = 'ligado'; SoRotulo = $true; corRotulo = $PAPEL; tamRotulo = 20 }
-    @{ rotulo = "$n · containers parados"; chave = "$h|docker.containers.stopped"; regua = 'parados' }
+    @{ rotulo = "$n · Docker"; chave = "$h|painel.docker"; regua = 'ligado' }
     @{ rotulo = "$n · CPU em uso"; chave = "$h|system.cpu.util"; casas = 1; regua = 'cpuVps' }
+    @{ rotulo = "$n · memória em uso"; chave = "$h|painel.memoria.uso"; casas = 1; regua = 'memUso' }
+    @{ rotulo = "$n · disco em uso"; chave = $disco; casas = 1; regua = 'disco' }
     @{ rotulo = "$n · carga (5 min)"; chave = "$h|system.cpu.load[all,avg5]"; casas = 2; regua = 'carga' }
-    @{ rotulo = "$n · memória disponível"; chave = "$h|vm.memory.size[pavailable]"; casas = 1; regua = 'memLivre' }
-    @{ rotulo = "$n · disco em uso"; chave = $disco; casas = 1; regua = 'disco' }) 0 $y 72 2
+    @{ rotulo = "$n · containers parados"; chave = "$h|docker.containers.stopped" }) 0 $y 72 2
 }
+$REGUAS['memUso'] = @(@('0', $GRAFITE), @('90', $AT), @('95', $CR))
+# Memória e CPU por produto pelos itens produto.memoria / produto.cpu (o coletor soma os containers de cada produto com
+# last(), uma vez). O padrão "Container /<filtro>*" com soma por minuto contava a mesma leitura duas vezes quando duas
+# caíam no mesmo minuto: a pilha da 187 chegava a 45 GB numa máquina de 31 GB (conferido em 03/12/2026).
+# Extras sem host de produto: os containers do Zabbix (187) e o Postgres do banco DW (77), um item por container.
+function PorProdutoItens($nomes, $extras, $sufixoProd, $chaveCont) {
+  $i = 0
+  foreach ($n in $nomes) {
+    $c = "$(@($PRODUTOS[$n].sites)[0])|$sufixoProd"
+    if ($ids[$c]) { @{ itemid = $ids[$c]; cor = $PALETA[$i % $PALETA.Count]; rotulo = $n; empilhar = $true }; $i++ }
+  }
+  foreach ($e in $extras.GetEnumerator()) {
+    $c = "$($e.Value[0])|docker.container_stats.$chaveCont[`"/$($e.Value[1])`"]"
+    if ($ids[$c]) { @{ itemid = $ids[$c]; cor = $PALETA[$i % $PALETA.Count]; rotulo = $e.Key; empilhar = $true }; $i++ }
+  }
+}
+$EXTRAS187 = [ordered]@{ 'Zabbix · servidor' = @($VPS, 'zabbix-2d-zabbix-server-1'); 'Zabbix · web' = @($VPS, 'zabbix-2d-zabbix-web-1'); 'Zabbix · banco' = @($VPS, 'zabbix-2d-postgres-1') }
+$EXTRAS77 = [ordered]@{ 'Banco DW' = @($VPS77, 'postgres') }
+function Legenda($g) { $g.fields += @((f 0 'legend_lines' 3), (f 0 'legend_columns' 4)); $g }
 # Uma série por produto (soma dos containers dele), empilhadas: o topo da pilha é o total da VPS
 function PorProduto($sufixo) {
   $i = 0
@@ -230,21 +269,16 @@ function PorProduto77($sufixo) {
   }
 }
 function Servidores {
-  $w = @(Vps $VPS 0); $y = 2
-  if ($hosts[$VPS77]) {
-    # linhas 0-3: as duas VPS; 4-6: memória e CPU por produto, 187 à esquerda e 77 à direita
-    $w += @(Vps $VPS77 2); $y = 4; $hg = 3
-    $w += (Grafico 'Memória por produto · VPS 187 (empilhada)' @(PorProduto 'Memory usage total') 0 $y 18 $hg)
-    $w += (Grafico 'CPU por produto · VPS 187 (%, 100% = 1 núcleo)' @(PorProduto 'CPU percent usage') 18 $y 18 $hg)
-    $w += (Grafico 'Memória por produto · VPS 77 (empilhada)' @(PorProduto77 'Memory usage total') 36 $y 18 $hg)
-    $w += (Grafico 'CPU por produto · VPS 77 (%, 100% = 1 núcleo)' @(PorProduto77 'CPU percent usage') 54 $y 18 $hg)
-  }
-  else {
-    $hg = 7 - $y   # linhas 2-6
-    $w += (Grafico 'Memória por produto na VPS 187 (empilhada; 31 GB)' @(PorProduto 'Memory usage total') 0 $y 36 $hg)
-    $w += (Grafico 'CPU por produto na VPS 187 (%, empilhada; 100% = 1 núcleo de 8)' @(PorProduto 'CPU percent usage') 36 $y 36 $hg)
-  }
-  # Linhas 7-8: o monitoramento está funcionando? (e a pior leitura do banco DW no período: 0 = caiu)
+  # Linhas 0-3: as duas VPS; 4-7: memória por produto; 8-11: CPU por produto (187 à esquerda, 77 à direita)
+  $w = @(Vps $VPS 0); $w += @(Vps $VPS77 2)
+  $p187 = @($ATIVOS[0..7]); $p77 = @($ATIVOS[8..($ATIVOS.Count - 1)])   # $ATIVOS: os 8 da 187 e depois os da 77
+  $w += (Legenda (Grafico 'Memória por produto · VPS 187 (empilhada; inclui cache)' @(PorProdutoItens $p187 $EXTRAS187 'produto.memoria' 'memory.usage_total') 0 4 36 4))
+  $w += (Legenda (Grafico 'Memória por produto · VPS 77 (empilhada; inclui cache)' @(PorProdutoItens $p77 $EXTRAS77 'produto.memoria' 'memory.usage_total') 36 4 36 4))
+  $cpu187 = @(PorProdutoItens $p187 $EXTRAS187 'produto.cpu' 'cpu_pct_usage') | ForEach-Object { $_.empilhar = $false; $_ }
+  $cpu77 = @(PorProdutoItens $p77 $EXTRAS77 'produto.cpu' 'cpu_pct_usage') | ForEach-Object { $_.empilhar = $false; $_ }
+  $w += (Legenda (Grafico 'CPU por produto · VPS 187 (%, 100% = 1 núcleo)' $cpu187 0 8 36 4))
+  $w += (Legenda (Grafico 'CPU por produto · VPS 77 (%, 100% = 1 núcleo)' $cpu77 36 8 36 4))
+  # Linhas 12-13: o monitoramento está funcionando? (e a pior leitura do banco DW no período: 0 = caiu)
   $cart = @(
     @{ rotulo = 'Zabbix · itens atrasados > 10 min'; chave = "$ZBX|zabbix[queue,10m]"; regua = 'fila' }
     @{ rotulo = 'Zabbix · valores por segundo'; chave = "$ZBX|zabbix[wcache,values]"; casas = 1; unidades = '!/s' }
@@ -252,12 +286,10 @@ function Servidores {
     @{ rotulo = 'Zabbix · cache de histórico'; chave = "$ZBX|zabbix[wcache,history,pused]"; casas = 1; regua = 'cache' }
     @{ rotulo = 'Zabbix · cache de valores'; chave = "$ZBX|zabbix[vcache,buffer,pused]"; casas = 1; regua = 'cache' })
   if ($DW) { $cart += @{ rotulo = 'Banco DW (77) · pior leitura (0 = caiu)'; chave = $DW; regua = 'ligado'; agrega = 'minimo' } }
-  $w += @(Faixa $cart 0 7 72 2)
-  # Linhas 9-12: valores recebidos e gravados pelo Zabbix e os problemas do Zabbix e das VPS no período
-  $w += (Grafico 'Zabbix · valores recebidos e gravados por segundo' @(
-      @{ host = $ZBX; item = 'Number of processed values per second'; cor = $SINAL; rotulo = 'Recebidos' }
-      @{ host = $ZBX; item = 'Number of values synchronized with the database per second'; cor = $AZUL; rotulo = 'Gravados no banco' }) 0 9 36 4)
-  $w += (Problemas 'Problemas do Zabbix e das VPS no período' @($ZBX, $VPS, $VPS77 | Where-Object { $hosts[$_] } | ForEach-Object { $hosts[$_].hostid }) $null 36 9 36 4)
+  $w += @(Faixa $cart 0 12 72 2)
+  # Linhas 14-16: os problemas do Zabbix e das VPS no período
+  $pz = Problemas 'Problemas do Zabbix e das VPS no período' @($ZBX, $VPS, $VPS77 | Where-Object { $hosts[$_] } | ForEach-Object { $hosts[$_].hostid }) $null 0 14 72 3
+  $pz.fields += (f 0 'show_timeline' 0); $w += $pz
   @{ name = 'Servidores'; widgets = $w }
 }
 
