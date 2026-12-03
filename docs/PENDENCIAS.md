@@ -172,8 +172,11 @@ O usuário `2d.equipe` não tem escrita nos hosts; isto é com o Admin do Zabbix
   (Nenhum `painel-*.ps1` cria gatilhos, nem com `-Aplicar`: todos são criados pela tela ou pela API, por quem tem
   escrita nos hosts.)
 - **Coletor parado:** um por produto, gravidade Média, com 3x a frequência do cron: `nodata(/vps-187/app.log.rodada["lens"],6m)=1`; apura e pregao 15m; baixar-xml 45m; hub, alcance, harmonizacao e opti-web 90m.
-- **Memória:** `apura-worker` chegou a 10,4 GB e `opti-web` a 9,7 GB, numa VPS de 31 GB. Sugestão, gravidade Média:
+- **Memória:** `apura-worker` chegou a 10,4 GB e `opti-web` a 9,7 GB, numa VPS de 31 GB. Gatilho, gravidade **Aviso**
+  (era Média; 03/12/2026: container acima de 8 GB é alerta, não incidente):
   `last(/vps-187/docker.container_stats.memory.usage_total["/apura-worker"])>8G` (e o mesmo para `opti-web`).
+  Incidente é a VPS ficar sem memória: 90% em uso há 10 min = Alta, 95% há 5 min = Desastre, na 187 e na 77
+  (seção 8 do `zabbix-alertas-e-hosts.ps1`).
 - **"OK" do cartão Situação:** o cartão fica vermelho quando o site cai, mas o texto continua "OK". Um mapa de valores
   `200 → OK` (e o resto → `Fora`) nos itens `site.codigo` resolve.
 

@@ -13,7 +13,8 @@
 #  6.   Docker: descoberta de imagens zerada e desligada (eram ~140 itens "não suportado"); Baixar XML e Virada fora da
 #       descoberta de containers; os alertas "Container parado" deles apagados; host 2d-baixar-xml desativado; os itens
 #       de log do coletor do Baixar XML apagados quando o coletor novo já roda;
-#  7.   sondas: texto obrigatório por site (macro {$TEXTO}, conferido na página real em 02/12/2026).
+#  7.   sondas: texto obrigatório por site (macro {$TEXTO}, conferido na página real em 02/12/2026);
+#  8.   memória: container acima de 8 GB = Aviso; VPS com 90% em uso = Alta e com 95% = Desastre (187 e 77).
 param([switch]$Aplicar, [string]$Token = "$env:LOCALAPPDATA\2d-lens-monitor\zabbix-token-admin.txt")
 $ErrorActionPreference = 'Stop'
 $api = 'http://187.77.56.125:6710/api_jsonrpc.php'
@@ -179,4 +180,42 @@ if (@($web.steps | Where-Object { $_.required -ne '{$TEXTO}' }).Count) {
   $passos = @($web.steps | ForEach-Object { $p = @{}; foreach ($k in 'httpstepid', 'name', 'no', 'url', 'timeout', 'status_codes', 'follow_redirects', 'retrieve_mode', 'posts', 'headers', 'variables', 'query_fields') { $p[$k] = $_.$k }; $p.required = '{$TEXTO}'; $p })
   if ($Aplicar) { Zabbix 'httptest.update' @{ httptestid = $web.httptestid; steps = $passos } | Out-Null }
   "$(Feito 'ajustado' 'ajustaria'): sonda do template 2D · Site com texto obrigatório {`$TEXTO}"
+}
+
+# 8. Memória (decisão de 03/12/2026): container acima de 8 GB é só aviso; incidente é a VPS ficar sem memória.
+#    VPS com 90% em uso há 10 min = Alta; com 95% há 5 min = Desastre (a de 90% depende da de 95%: só uma aparece).
+#    VPS 187 pelo template "2D · VPS"; VPS 77 (template Linux, que só tinha 90% como Média) com gatilhos no próprio host
+#    e o gatilho padrão "Linux: High memory utilization" desligado nela, para não repetir o alerta.
+foreach ($t in (Zabbix 'trigger.get' @{ hostids = @($hs['vps-187'], $hs['vps-77'] | Where-Object { $_ }); output = @('triggerid', 'description', 'priority') })) {
+  if ($t.description -like 'Memória alta: * acima de 8 GB' -and $t.priority -ne '2') {
+    if ($Aplicar) { Zabbix 'trigger.update' @{ triggerid = $t.triggerid; priority = 2 } | Out-Null }; "$(Feito 'ajustado' 'ajustaria'): '$($t.description)' vira Aviso"
+  }
+}
+$N90 = 'Memória da {HOST.NAME} com mais de 90% em uso há 10 min'; $N95 = 'Memória da {HOST.NAME} com mais de 95% em uso há 5 min'
+function MemoriaVps($donoId, $dono, $onde) {
+  $ts = @(Zabbix 'trigger.get' @{ hostids = @($donoId); inherited = $false; output = @('triggerid', 'description', 'priority', 'expression'); expandExpression = $true; selectDependencies = @('triggerid') })
+  $e90 = "max(/$dono/vm.memory.size[pavailable],10m)<10"; $e95 = "max(/$dono/vm.memory.size[pavailable],5m)<5"
+  $t95 = @($ts | Where-Object { $_.expression -eq $e95 })[0]
+  if (-not $t95) {
+    if ($Aplicar) { $t95 = @{ triggerid = (Zabbix 'trigger.create' @{ description = $N95; expression = $e95; priority = 5; comments = 'Criado por zabbix-alertas-e-hosts.ps1 (repositório 2d-hubble)' }).triggerids[0] } }
+    "$(Feito 'criado' 'criaria'): '$N95' ($onde, Desastre)"
+  }
+  $t90 = @($ts | Where-Object { $_.expression -eq $e90 })[0]
+  $mud = @{}
+  if (-not $t90) {
+    if ($Aplicar) { $p = @{ description = $N90; expression = $e90; priority = 4; comments = 'Criado por zabbix-alertas-e-hosts.ps1 (repositório 2d-hubble)' }; if ($t95) { $p.dependencies = @(@{ triggerid = $t95.triggerid }) }; Zabbix 'trigger.create' $p | Out-Null }
+    "$(Feito 'criado' 'criaria'): '$N90' ($onde, Alta)"; return
+  }
+  if ($t90.description -ne $N90) { $mud.description = $N90 }
+  if ($t90.priority -ne '4') { $mud.priority = 4 }
+  if ($t95 -and -not @($t90.dependencies | Where-Object { $_.triggerid -eq $t95.triggerid })) { $mud.dependencies = @(@{ triggerid = $t95.triggerid }) }
+  if ($mud.Count) { $o = $mud.Keys -join ', '; if ($Aplicar) { $mud.triggerid = $t90.triggerid; Zabbix 'trigger.update' $mud | Out-Null }; "$(Feito 'ajustado' 'ajustaria'): gatilho de 90% em $onde ($o)" }
+}
+$tVps = @(Zabbix 'template.get' @{ filter = @{ name = @('2D · VPS') }; output = @('templateid', 'host') })[0]
+MemoriaVps $tVps.templateid $tVps.host 'template 2D · VPS'
+if ($hs['vps-77']) {
+  MemoriaVps $hs['vps-77'] 'vps-77' 'vps-77'
+  foreach ($t in (Zabbix 'trigger.get' @{ hostids = @($hs['vps-77']); filter = @{ description = 'Linux: High memory utilization'; status = 0 }; output = @('triggerid') })) {
+    if ($Aplicar) { Zabbix 'trigger.update' @{ triggerid = $t.triggerid; status = 1 } | Out-Null }; "$(Feito 'desligado' 'desligaria'): 'Linux: High memory utilization' na vps-77"
+  }
 }
