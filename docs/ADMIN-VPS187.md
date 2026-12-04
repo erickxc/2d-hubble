@@ -11,6 +11,13 @@ trabalho é rodar **um script**, em duas etapas:
 
 No fim, mande ao Erick o bloco "RELATÓRIO" que o script imprime.
 
+> **Atualização de 04/12/2026: Harmonização da 187 vira coletor só de erros.** Se a 187 já foi instalada, basta rodar
+> o script de novo, nas mesmas duas etapas (`--conferir` e depois a instalação). No cron, a linha
+> `coletor.py harmonizacao` (a cada 5 min) vira `coletor.py harmonizacao-187` (a cada 30 min): o container
+> `harmonizacao-web` desta máquina é uma cópia, e o site público aponta para a VPS 77. O uso da Harmonização passa a ser
+> medido lá. Continuam 8 coletores. Fazer **no mesmo dia** que a 77 (ver [ADMIN-VPS77.md](ADMIN-VPS77.md)). O alerta
+> "Coletor de logs parado: harmonizacao" da 187 é desligado pelo Erick, pela API, depois disso.
+
 ---
 
 ## 1. Antes de rodar: validar o script
@@ -92,7 +99,7 @@ coletores por este:
 |---|---|---|
 | lens | a cada 2 min | — |
 | apura, pregao | a cada 5 min | — |
-| harmonizacao | a cada 5 min | era 30 min; agora mede uso, como o Pregão |
+| harmonizacao-187 | a cada 30 min | desde 04/12: só erros da cópia da 187 (o uso é medido na 77) |
 | hub, alcance, opti-web | a cada 30 min | — |
 | evolution | a cada 30 min | **novo**; só os logs (o banco do Evolution não é monitorado) |
 | baixar-xml | — | **sai**: Baixar XML e Virada estão fora do monitoramento |
@@ -117,7 +124,7 @@ Itens que passam a chegar:
 
 - **Nos 8 hosts dos produtos:** `app.log.erros`, `app.log.erro`, `produto.cpu` e `produto.memoria`.
 - **No `vps-187`:** a rodada do Evolution e `dw.conexao`, que diz se a 187 alcança o banco DW da 77.
-- **No Pregão e na Harmonização:** os itens de uso.
+- **No Pregão:** os itens de uso (os da Harmonização vêm da 77 desde 04/12).
 
 ### Passo 4. Usuário de monitoramento nos bancos do 2D Hub e do Zabbix
 

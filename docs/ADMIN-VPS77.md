@@ -10,6 +10,22 @@ trabalho é rodar **um script**, em duas etapas:
 
 No fim, mande ao Erick o bloco "RELATÓRIO" que o script imprime.
 
+> **Atualização de 04/12/2026: 3 coletores novos na 77.** Se a 77 já foi instalada, basta rodar o script de novo,
+> nas mesmas duas etapas (`--conferir` e depois a instalação). Ele baixa a versão nova do repositório e passa o cron
+> de 8 para 11 coletores:
+>
+> - **harmonizacao**: lê o container `harmonizacao-web` **desta máquina** e mede o uso. O site público
+>   (harmonizacao.plataforma2d.com.br) aponta para a 77, e até hoje o uso era lido da cópia da 187, por isso aparecia
+>   zerado;
+> - **opti-77**: erros do OptiMarco que roda aqui (`opti_web-flask-app-1`, `opti_web-watchdog-etl-opti-1`,
+>   `importar_gaxweb_opti`, `watch_raptor_opti`). O site optimarco.plataforma2d.com.br aponta para a 77;
+> - **alcance-77**: erros do container `alcance`.
+>
+> O coletor do Raptor passa a ler só `raptor` e `file_server_raptor` (antes pegava também o `watch_raptor_opti`, que é
+> do Opti). O resto do script faz o mesmo de antes: a senha do usuário `zbx_monitor` é trocada e regravada no Zabbix,
+> sem efeito para os produtos. Fazer **no mesmo dia** que a 187 (ver [ADMIN-VPS187.md](ADMIN-VPS187.md)): enquanto
+> só uma das duas estiver atualizada, o uso da Harmonização pode oscilar no painel.
+
 Não depende da VPS 187: pode ser feito antes, depois ou ao mesmo tempo que o [ADMIN-VPS187.md](ADMIN-VPS187.md).
 **Nada muda na 187.**
 
@@ -136,13 +152,14 @@ Se a hospedagem tiver firewall próprio no painel da VPS (Hostinger: VPS → Fir
 
 ### Passo 6. Coletores
 
-Roda os 8 coletores duas vezes, com 1 minuto entre elas: na primeira, os itens novos são criados. Depois troca o bloco
+Roda os 11 coletores duas vezes, com 1 minuto entre elas: na primeira, os itens novos são criados. Depois troca o bloco
 deles no cron, com cópia do cron antigo em `/PRODUCAO/2d-lens-monitor/crontab-antes-<data>.txt`:
 
 | Coletor | Frequência |
 |---|---|
 | price | a cada 5 min |
-| metabase, minio, raptor, p578, darj, book-tevah, acessos | a cada 30 min |
+| harmonizacao | a cada 5 min (mede uso, como o Pregão) |
+| metabase, minio, raptor, p578, darj, book-tevah, acessos, opti-77, alcance-77 | a cada 30 min |
 
 O cron ganha a linha `ZABBIX_URL=http://187.77.56.125:6710/api_jsonrpc.php`: os coletores da 77 enviam ao Zabbix da 187.
 As outras linhas do cron ficam iguais.
@@ -159,7 +176,7 @@ O que não acontecer vai para o relatório, com o motivo dado pelo Zabbix.
 ## 4. Já feito pelo Erick pela API (02/12/2026): não refazer
 
 - Hosts `vps-77` e `pg-dw` cadastrados, desativados, com templates e macros de conexão.
-- Alertas "Muitos erros nos logs" dos 8 produtos da 77.
+- Alertas "Muitos erros nos logs" dos 8 produtos da 77; em 04/12, também do OptiMarco (2d-optimarco) e do Alcance da 77 (2d-alcance-77). O da Harmonização (2d-harmonizacao) já existia.
 - Descoberta de imagens do Docker desligada no template, para não criar itens "não suportado".
 - **Depois do seu relatório**, o Erick cria os alertas "Coletor de logs parado" da 77 (eles dependem dos itens que a
   primeira rodada cria) e refaz o painel.

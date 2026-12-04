@@ -77,19 +77,29 @@ PRODUTOS = {
                      'cron': '*/5', 'max': 500, 'extra': 'uso', 'site': 'pregao-frontend'},
     'hub':          {'host': '2d-2d-hub', 'containers': ['2d-hub-api-1', '2d-hub-postgres-1'], 'cron': '*/30', 'filtro': ERROS},
     'alcance':      {'host': '2d-alcance', 'containers': ['alcance-app'], 'cron': '*/30', 'filtro': ERROS},
-    'harmonizacao': {'host': '2d-harmonizacao', 'containers': ['harmonizacao-web'], 'cron': '*/5', 'max': 500, 'extra': 'uso'},
-    'opti-web':     {'host': '2d-opti-web-187', 'containers': ['opti-web'], 'cron': '*/30', 'filtro': ERROS},
+    # cópia da Harmonização na 187: só erros (o site público, harmonizacao.plataforma2d.com.br, aponta para a 77)
+    'harmonizacao-187': {'host': '2d-harmonizacao-187', 'containers': ['harmonizacao-web'], 'cron': '*/30', 'filtro': ERROS},
+    'opti-web':   {'host': '2d-opti-web-187', 'containers': ['opti-web'], 'cron': '*/30', 'filtro': ERROS},
     'evolution':    {'host': '2d-evolution-2d', 'containers': ['evolution-2d-evolution-1', 'evolution-2d-redis-1'],
                      'cron': '*/30', 'filtro': ERROS},
     # VPS 77 (nomes dos containers ainda não conhecidos: por padrão)
     'price':        {'host': '2d-price', 'vps': '77', 'padroes': ['price'], 'cron': '*/5', 'filtro': ERROS},
     'metabase':     {'host': '2d-metabase', 'vps': '77', 'padroes': ['metabase'], 'cron': '*/30', 'filtro': ERROS},
     'minio':        {'host': '2d-minio', 'vps': '77', 'padroes': ['minio'], 'cron': '*/30', 'filtro': ERROS},
-    'raptor':       {'host': '2d-raptor', 'vps': '77', 'padroes': ['raptor'], 'cron': '*/30', 'filtro': ERROS},
+    # Raptor por nome exato: o padrão 'raptor' pegava também o watch_raptor_opti, que é do Opti
+    'raptor':       {'host': '2d-raptor', 'vps': '77', 'containers': ['raptor', 'file_server_raptor'], 'cron': '*/30',
+                     'filtro': ERROS},
     'p578':         {'host': '2d-578', 'vps': '77', 'padroes': ['578'], 'cron': '*/30', 'filtro': ERROS},
     'darj':         {'host': '2d-controle-darj-v2', 'vps': '77', 'padroes': ['darj'], 'cron': '*/30', 'filtro': ERROS},
     'book-tevah':   {'host': '2d-book-tevah', 'vps': '77', 'padroes': ['book', 'tevah'], 'cron': '*/30', 'filtro': ERROS},
     'acessos':      {'host': '2d-2d-acessos-api', 'vps': '77', 'padroes': ['acessos'], 'cron': '*/30', 'filtro': ERROS},
+    # Sites públicos que rodam na 77 (harmonizacao. e optimarco.plataforma2d.com.br apontam para ela); a cópia da
+    # Harmonização na 187 fica em harmonizacao-187 e a do Opti em opti-web
+    'harmonizacao': {'host': '2d-harmonizacao', 'vps': '77', 'containers': ['harmonizacao-web'], 'cron': '*/5', 'max': 500,
+                     'extra': 'uso'},
+    'opti-77':      {'host': '2d-optimarco', 'vps': '77', 'containers': ['opti_web-flask-app-1', 'opti_web-watchdog-etl-opti-1',
+                     'importar_gaxweb_opti', 'watch_raptor_opti'], 'cron': '*/30', 'filtro': ERROS},
+    'alcance-77':   {'host': '2d-alcance-77', 'vps': '77', 'containers': ['alcance'], 'cron': '*/30', 'filtro': ERROS},
 }
 # Itens calculados no host do produto: chave -> (item de cada container no vps-<vps>, nome, value_type, unidade)
 CALCULADOS = {
@@ -719,12 +729,16 @@ def teste():
             assert rodar('lens') == 1
             assert [v['itemid'] for v in enviados if v['itemid'] in ('dw.conexao', 'app.log.erros')] == ['dw.conexao'], enviados
         # containers por padrão (VPS 77): casa por pedaço do nome, sem diferenciar maiúsculas; sobra = de nenhum produto
-        nomes = ['price-api-1', 'Price-Web', 'metabase', 'minio', 'raptor_app', 'p578-web', 'controle-darj-v2',
-                 'book-tevah-front', '2d-acessos-api', 'portainer', '2d-hub-api-1']
+        nomes = ['price-api-1', 'Price-Web', 'metabase', 'minio', 'raptor', 'p578-web', 'controle-darj-v2',
+                 'book-tevah-front', '2d-acessos-api', 'portainer', '2d-hub-api-1', 'watch_raptor_opti', 'harmonizacao-web',
+                 'alcance']
         assert sorted(n for n in nomes if casa(PRODUTOS['price'], n)) == ['Price-Web', 'price-api-1']
         assert [n for n in nomes if casa(PRODUTOS['book-tevah'], n)] == ['book-tevah-front']
+        assert [n for n in nomes if casa(PRODUTOS['raptor'], n)] == ['raptor']   # watch_raptor_opti é do Opti
+        assert [n for n in nomes if casa(PRODUTOS['opti-77'], n)] == ['watch_raptor_opti']
         assert sem_produto('77', nomes) == ['portainer', '2d-hub-api-1']   # o hub é da 187: não conta para a 77
-        assert sem_produto('187', ['2d-hub-api-1', 'opti-web', 'zabbix-server']) == ['zabbix-server']
+        assert sem_produto('187', ['2d-hub-api-1', 'opti-web', 'harmonizacao-web', 'zabbix-server']) == ['zabbix-server']
+        assert PRODUTOS['harmonizacao']['vps'] == '77' and PRODUTOS['harmonizacao-187'].get('extra') is None
         assert all(p.get('vps', '187') in ('187', '77') for p in PRODUTOS.values())
         assert 'baixar-xml' not in PRODUTOS and PRODUTOS['harmonizacao'].get('filtro') is None
         # rodada do price: itens de log, sinal de vida e fórmulas no vps-77; sem dw.conexao; linha "sem produto"

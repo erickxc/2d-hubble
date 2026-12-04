@@ -1,7 +1,7 @@
 ﻿# Configuração do Zabbix da VPS 187 pela API, com a chave de admin. Faz tudo o que NÃO precisa de comando na VPS, para o
 # admin só rodar os scripts vps/instalar-187.sh e vps/instalar-77.sh. Pode rodar quantas vezes quiser: só cria o que
 # falta e só corrige o que está diferente. Sem -Aplicar só lista o que faria.
-#  1-2. itens que o coletor.py preenche (app.log.erros nos 16 produtos, dw.conexao no vps-187), para os alertas poderem
+#  1-2. itens que o coletor.py preenche (app.log.erros nos 19 produtos, dw.conexao no vps-187), para os alertas poderem
 #       existir antes do coletor novo (ele acha os itens pela chave e não cria de novo), e os alertas "Banco DW fora do
 #       alcance" (Alta) e "Muitos erros nos logs" (Média);
 #  3.   "Coletor de logs parado" (Média) por produto das VPS 187 e 77: nasce quando o coletor já criou o item. Os da 187
@@ -29,14 +29,16 @@ function Criar($o, $metodo, $params) { if ($Aplicar) { Zabbix $metodo $params | 
 
 # Hosts dos produtos (os mesmos do 'host' em PRODUTOS no coletor.py)
 $PRODUTOS = '2d-lens', '2d-apura', '2d-pregao', '2d-2d-hub', '2d-alcance', '2d-harmonizacao', '2d-opti-web-187', '2d-evolution-2d',
-  '2d-price', '2d-metabase', '2d-minio', '2d-raptor', '2d-578', '2d-controle-darj-v2', '2d-book-tevah', '2d-2d-acessos-api'
+  '2d-price', '2d-metabase', '2d-minio', '2d-raptor', '2d-578', '2d-controle-darj-v2', '2d-book-tevah', '2d-2d-acessos-api',
+  '2d-harmonizacao-187', '2d-optimarco', '2d-alcance-77'
 # Coletor parado: prazo = 3x a frequência do cron (*/2 -> 6m, */5 -> 15m, */30 -> 90m). O gatilho só nasce quando o
 # item app.log.rodada["<produto>"] existe (o coletor cria na primeira rodada); um já existente com outro prazo é
 # corrigido. RODE DEPOIS que os admins trocarem o cron (ADMIN-VPS187 passo 2, ADMIN-VPS77 passo 5): a Harmonização vai
 # de */30 para */5, e com o cron antigo o prazo de 15m abriria problema à toa.
 $RODADA = [ordered]@{
-  'vps-187' = [ordered]@{ lens = '6m'; apura = '15m'; pregao = '15m'; harmonizacao = '15m'; hub = '90m'; alcance = '90m'; 'opti-web' = '90m'; evolution = '90m' }
-  'vps-77'  = [ordered]@{ price = '15m'; metabase = '90m'; minio = '90m'; raptor = '90m'; p578 = '90m'; darj = '90m'; 'book-tevah' = '90m'; acessos = '90m' }
+  'vps-187' = [ordered]@{ lens = '6m'; apura = '15m'; pregao = '15m'; 'harmonizacao-187' = '90m'; hub = '90m'; alcance = '90m'; 'opti-web' = '90m'; evolution = '90m' }
+  'vps-77'  = [ordered]@{ price = '15m'; metabase = '90m'; minio = '90m'; raptor = '90m'; p578 = '90m'; darj = '90m'; 'book-tevah' = '90m'; acessos = '90m'
+               harmonizacao = '15m'; 'opti-77' = '90m'; 'alcance-77' = '90m' }
 }
 
 $EXTRAS = 'vps-187', 'vps-77', 'pg-dw', 'pg-2d-hub', 'pg-zabbix', 'Zabbix server', '2d-baixar-xml'
@@ -78,6 +80,17 @@ foreach ($v in $RODADA.GetEnumerator()) {
     $k = "app.log.rodada[`"$($e.Key)`"]"
     if (-not $itens["$($v.Key)|$k"]) { "sem o item $k no $($v.Key): gatilho fica para depois (o coletor ainda não rodou)"; continue }
     Gatilho $v.Key $k "Coletor de logs parado: $($e.Key)" "nodata(/$($v.Key)/$k,$($e.Value))=1" 3
+  }
+}
+# Harmonização passou da 187 para a 77 (04/12/2026): quando a 187 já roda o harmonizacao-187, o coletor antigo dela
+# ("harmonizacao" no vps-187) para de mandar sinal de vida; o gatilho dele é desligado (não apagado) para não abrir
+# "Coletor de logs parado" à toa
+if ($itens['vps-187|app.log.rodada["harmonizacao-187"]']) {
+  foreach ($t in @($gats['vps-187|app.log.rodada["harmonizacao"]'])) {
+    if (-not $t) { continue }
+    $s = Zabbix 'trigger.get' @{ triggerids = @($t.triggerid); output = @('status') }
+    if ($s.status -eq '1') { continue }
+    if ($Aplicar) { Zabbix 'trigger.update' @{ triggerid = $t.triggerid; status = 1 } | Out-Null; "desligado: $($t.description) (vps-187)" } else { "desligaria: $($t.description) (vps-187)" }
   }
 }
 # Baixar XML saiu do monitoramento: apaga o gatilho de coletor parado dele, se houver
@@ -186,9 +199,19 @@ if (@($web.steps | Where-Object { $_.required -ne '{$TEXTO}' }).Count) {
 #    VPS com 90% em uso há 10 min = Alta; com 95% há 5 min = Desastre (a de 90% depende da de 95%: só uma aparece).
 #    VPS 187 pelo template "2D · VPS"; VPS 77 (template Linux, que só tinha 90% como Média) com gatilhos no próprio host
 #    e o gatilho padrão "Linux: High memory utilization" desligado nela, para não repetir o alerta.
-foreach ($t in (Zabbix 'trigger.get' @{ hostids = @($hs['vps-187'], $hs['vps-77'] | Where-Object { $_ }); output = @('triggerid', 'description', 'priority') })) {
-  if ($t.description -like 'Memória alta: * acima de 8 GB' -and $t.priority -ne '2') {
+#    Container acima de 8 GB (04/12/2026): a memória oscila em volta dos 8 GB e o alerta abria e fechava ~100 vezes
+#    por dia. Agora só abre com 5 min seguidos acima de 8 GB e só fecha com 10 min seguidos abaixo de 7 GB.
+foreach ($t in (Zabbix 'trigger.get' @{ hostids = @($hs['vps-187'], $hs['vps-77'] | Where-Object { $_ }); output = @('triggerid', 'description', 'priority', 'expression', 'recovery_mode', 'recovery_expression'); expandExpression = $true })) {
+  if ($t.description -notlike 'Memória alta: * acima de 8 GB') { continue }
+  if ($t.priority -ne '2') {
     if ($Aplicar) { Zabbix 'trigger.update' @{ triggerid = $t.triggerid; priority = 2 } | Out-Null }; "$(Feito 'ajustado' 'ajustaria'): '$($t.description)' vira Aviso"
+  }
+  if ($t.expression -match '^(?:last|min)\((/[^,)]+)') {
+    $ref = $Matches[1]; $abre = "min($ref,5m)>8G"; $fecha = "max($ref,10m)<7G"
+    if ($t.expression -ne $abre -or $t.recovery_mode -ne '1' -or $t.recovery_expression -ne $fecha) {
+      if ($Aplicar) { Zabbix 'trigger.update' @{ triggerid = $t.triggerid; expression = $abre; recovery_mode = 1; recovery_expression = $fecha } | Out-Null }
+      "$(Feito 'ajustado' 'ajustaria'): '$($t.description)' abre com 5 min acima de 8 GB e fecha com 10 min abaixo de 7 GB"
+    }
   }
 }
 $N90 = 'Memória da {HOST.NAME} com mais de 90% em uso há 10 min'; $N95 = 'Memória da {HOST.NAME} com mais de 95% em uso há 5 min'

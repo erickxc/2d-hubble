@@ -4,7 +4,7 @@
 #   bash vps/instalar-187.sh               instala (na primeira vez, a pasta ainda é /PRODUCAO/observabilidade-2d)
 # O que faz (o detalhe de cada passo está em docs/ADMIN-VPS187.md):
 #   1. move /PRODUCAO/observabilidade-2d para /PRODUCAO/2d-hubble, atualiza do GitHub e testa o coletor
-#   2. troca o bloco dos coletores no cron (8 produtos; sem Baixar XML; Harmonização */5; Evolution */30)
+#   2. troca o bloco dos coletores no cron (8 produtos; sem Baixar XML; Harmonização da 187 só erros, */30; Evolution */30)
 #   3. roda cada coletor duas vezes (a primeira cria os itens novos)
 #   4. cria o usuário zbx_monitor (só lê estatísticas) nos bancos do 2D Hub e do Zabbix, com senha gerada na hora
 #   5. arquivo extra do compose do Zabbix (o original não é editado): agente com os processos da máquina e na rede do
@@ -16,7 +16,7 @@
 set -u
 REPO=${REPO:-/PRODUCAO/2d-hubble}; ANTIGO=${ANTIGO:-/PRODUCAO/observabilidade-2d}; ESTADO=${ESTADO:-/PRODUCAO/2d-lens-monitor}   # variáveis só para o vps/teste.sh
 A=zabbix-2d-zabbix-agent-1; W=zabbix-2d-zabbix-web-1
-PRODUTOS="lens apura pregao harmonizacao hub alcance opti-web evolution"
+PRODUTOS="lens apura pregao harmonizacao-187 hub alcance opti-web evolution"
 mkdir -p "$ESTADO"; LOG=$ESTADO/instalar-187${1:+-conferir}-$(date +%F-%H%M).log
 exec > >(tee -a "$LOG") 2>&1
 FALHAS=()
@@ -113,7 +113,7 @@ else
 */2  * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py lens         >> /PRODUCAO/2d-lens-monitor/coletor-lens.log 2>&1
 */5  * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py apura        >> /PRODUCAO/2d-lens-monitor/coletor-apura.log 2>&1
 */5  * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py pregao       >> /PRODUCAO/2d-lens-monitor/coletor-pregao.log 2>&1
-*/5  * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py harmonizacao >> /PRODUCAO/2d-lens-monitor/coletor-harmonizacao.log 2>&1
+*/30 * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py harmonizacao-187 >> /PRODUCAO/2d-lens-monitor/coletor-harmonizacao-187.log 2>&1
 */30 * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py hub          >> /PRODUCAO/2d-lens-monitor/coletor-hub.log 2>&1
 */30 * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py alcance      >> /PRODUCAO/2d-lens-monitor/coletor-alcance.log 2>&1
 */30 * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py opti-web     >> /PRODUCAO/2d-lens-monitor/coletor-opti-web.log 2>&1

@@ -135,7 +135,7 @@ grep -q '77 pronta' "$TESTE/c77.txt" || sed 's/^/     /' "$TESTE/c77.txt"
 "${E77[@]}" bash "$R77/vps/instalar-77.sh" > "$TESTE/i77.txt" 2>&1
 confere "instalação da 77 terminou em '77 ok'" "grep -q '^77 ok' '$TESTE/i77.txt'"
 confere "agente: Server da 187, ServerActive desligado, Hostname vps-77" "grep -qx 'Server=187.77.56.125' '$TESTE/agent2.conf' && grep -qx '# ServerActive=127.0.0.1' '$TESTE/agent2.conf' && grep -qx 'Hostname=vps-77' '$TESTE/agent2.conf'"
-confere "cron: ZABBIX_URL, 8 coletores, linha alheia mantida" "grep -q '^ZABBIX_URL=http://187.77.56.125:6710' '$TESTE/crontab' && [ \$(grep -c coletor.py '$TESTE/crontab') = 8 ] && grep -q limpeza.sh '$TESTE/crontab'"
+confere "cron: ZABBIX_URL, 11 coletores, linha alheia mantida" "grep -q '^ZABBIX_URL=http://187.77.56.125:6710' '$TESTE/crontab' && [ \$(grep -c coletor.py '$TESTE/crontab') = 11 ] && grep -q limpeza.sh '$TESTE/crontab'"
 confere "usuário zbx_monitor no DW" "grep -q 'GRANT pg_monitor' '$TESTE/est-docker/sql-dw-postgres.txt'"
 PW=$(grep -o "PASSWORD '[0-9a-f]*'" "$TESTE/est-docker/sql-dw-postgres.txt" | tr -d "'" | cut -d' ' -f2)
 confere "senha do DW como texto secreto e fora do registro" "grep -q '\"value\": \"$PW\", \"type\": 1' '$TESTE/api.log' && ! grep -rq '$PW' '$TESTE/estado77'/*.log"

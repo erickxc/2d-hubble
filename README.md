@@ -54,7 +54,9 @@ Enquanto os admins não rodam os scripts, algumas partes do painel ficam vazias:
 | `painel-apura.ps1`, `painel-capacidade.ps1` | Avisos: o conteúdo foi incorporado ao HUBBLE | — |
 | `docs/ADMIN-VPS187.md` | Passo a passo do admin da 187 | Admin da 187 |
 | `docs/ADMIN-VPS77.md` | Passo a passo do admin da 77 | Admin da 77 |
-| `docs/PENDENCIAS.md` | O que falta, quem faz e como conferir | Leitura |
+| `docs/SITUACAO-E-CASOS-DE-USO.md` | **Comece por aqui:** a ideia do projeto, a situação de cada serviço (03/12/2026), o que fazer em cada caso (site caiu, erros, memória, coletor parado…) e o que falta | Leitura |
+| `docs/PENDENCIAS.md` | O que falta, quem faz e como conferir (detalhe de cada ponto, até 02/12) | Leitura |
+| `docs/PEDIDO-PRICE-ACESSOS.md` | Pedido ao time da Price para ligar o registro de acessos (uso da Price no painel) e tirar os segredos do repositório | Time da Price |
 | `docs/API-AVISOS.md` | Como montar um sistema de avisos (WhatsApp, e-mail, Teams) lendo os alertas pela API do Zabbix: rotas, campos, regras para não avisar duas vezes e exemplo em Python testado | Leitura |
 | `docs/ESTUDO-PRODUTOS.md`, `docs/VALIDACAO-2026-11-25.md`, `docs/MIGRAR-BANCO-ZABBIX.md` | Estudos e registros anteriores | Leitura |
 | `docs/INSTALAR-COLETORES-VPS187.md` | Instalação de 24/11, **substituída** pelo ADMIN-VPS187 | Histórico |

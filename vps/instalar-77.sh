@@ -10,7 +10,7 @@
 #   4. firewall: se o ufw estiver ativo, libera a porta 10050 só para a 187 (não liga o ufw, não instala iptables-persistent)
 #   5. banco DW: cria o usuário zbx_monitor (só lê estatísticas; nenhuma outra operação no DW), grava a senha no Zabbix
 #      (texto secreto) e ativa os hosts vps-77 e pg-dw
-#   6. roda os coletores dos 8 produtos duas vezes e põe no cron
+#   6. roda os coletores dos 11 produtos duas vezes e põe no cron
 #   7. confere: agente respondendo à 187 e Ping do banco = 1
 # Pode rodar de novo: o que já está certo fica como está (a senha do zbx_monitor é trocada e regravada).
 # Não mexe em container de produto, no banco DW (além do usuário) nem na configuração do PostgreSQL.
@@ -18,7 +18,7 @@
 set -u
 REPO=${REPO:-/PRODUCAO/2d-hubble}; ESTADO=${ESTADO:-/PRODUCAO/2d-lens-monitor}; Z187=187.77.56.125   # variáveis só para o vps/teste.sh
 export ZABBIX_URL=${ZABBIX_URL:-http://$Z187:6710/api_jsonrpc.php}
-PRODUTOS="price metabase minio raptor p578 darj book-tevah acessos"
+PRODUTOS="price metabase minio raptor p578 darj book-tevah acessos harmonizacao opti-77 alcance-77"
 mkdir -p "$ESTADO"; LOG=$ESTADO/instalar-77${1:+-conferir}-$(date +%F-%H%M).log
 exec > >(tee -a "$LOG") 2>&1
 FALHAS=(); SEM_PRODUTO=""
@@ -194,9 +194,12 @@ ZABBIX_URL=http://187.77.56.125:6710/api_jsonrpc.php
 */30 * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py darj       >> /PRODUCAO/2d-lens-monitor/coletor-darj.log 2>&1
 */30 * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py book-tevah >> /PRODUCAO/2d-lens-monitor/coletor-book-tevah.log 2>&1
 */30 * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py acessos    >> /PRODUCAO/2d-lens-monitor/coletor-acessos.log 2>&1
+*/5  * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py harmonizacao >> /PRODUCAO/2d-lens-monitor/coletor-harmonizacao.log 2>&1
+*/30 * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py opti-77    >> /PRODUCAO/2d-lens-monitor/coletor-opti-77.log 2>&1
+*/30 * * * * cd /PRODUCAO/2d-hubble && python3 coletor.py alcance-77 >> /PRODUCAO/2d-lens-monitor/coletor-alcance-77.log 2>&1
 EOF
 } | grep -v '^$' | crontab -
-[ "$(crontab -l | grep -c 'coletor.py')" = 8 ] && ok "8 coletores no cron" || falha "o cron não ficou com 8 coletores"
+[ "$(crontab -l | grep -c 'coletor.py')" = 11 ] && ok "11 coletores no cron" || falha "o cron não ficou com 11 coletores"
 
 # ---------------------------------------------------------------------------------------------------------------------
 passo "7. Conferência no Zabbix (até 4 minutos cada)"
